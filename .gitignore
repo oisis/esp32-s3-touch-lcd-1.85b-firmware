@@ -1,0 +1,7 @@
+/build/
+/dist/
+/managed_components/
+/sdkconfig
+/sdkconfig.old
+/.ccache/
+.DS_Store
