@@ -18,6 +18,18 @@ What differs from the factory application:
 - The board can be a Bluetooth remote for the player on your phone or computer.
 - The Badge app is gone.
 
+## Screenshots
+
+These pictures come from the board. The photo, the music, the video and
+the connection in Remote are samples, and the black ring was added afterwards. [Apps](#apps) describes what each app does.
+
+| <img src="docs/images/desktop.png" width="180" alt="Desktop"><br>Desktop | <img src="docs/images/weather.png" width="180" alt="Weather"><br>Weather | <img src="docs/images/watch.png" width="180" alt="Watch"><br>Watch | <img src="docs/images/settings.png" width="180" alt="Settings"><br>Settings |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/images/multimedia.png" width="180" alt="Multimedia"><br>Multimedia | <img src="docs/images/photos.png" width="180" alt="Photos"><br>Photos | <img src="docs/images/music.png" width="180" alt="Music"><br>Music | <img src="docs/images/remote.png" width="180" alt="Remote"><br>Remote |
+| <img src="docs/images/games.png" width="180" alt="Games"><br>Games | <img src="docs/images/2048.png" width="180" alt="2048"><br>2048 | <img src="docs/images/gravity.png" width="180" alt="Gravity"><br>Gravity | <img src="docs/images/lucky-wheel.png" width="180" alt="Lucky Wheel"><br>Lucky Wheel |
+| <img src="docs/images/diagnostics.png" width="180" alt="Diagnostics"><br>Diagnostics | <img src="docs/images/battery.png" width="180" alt="Battery"><br>Battery | <img src="docs/images/sensor.png" width="180" alt="Sensor"><br>Sensor | <img src="docs/images/mic-test.png" width="180" alt="Mic Test"><br>Mic Test |
+| <img src="docs/images/wallpaper.png" width="180" alt="Wallpaper"><br>Wallpaper | <img src="docs/images/video.png" width="180" alt="Video"><br>Video | <img src="docs/images/touch-test.png" width="180" alt="Touch Test"><br>Touch Test | <img src="docs/images/button-test.png" width="180" alt="Button Test"><br>Button Test |
+
 ## Before you install
 
 - **Check the exact model.** The ESP32-S3-Touch-LCD-1.85 and 1.85C are different
