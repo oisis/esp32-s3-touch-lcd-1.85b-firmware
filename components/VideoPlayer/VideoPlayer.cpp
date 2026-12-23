@@ -50,7 +50,7 @@ namespace esp_brookesia::apps
         generic_file_list_t avi_files = {};
         esp_err_t err = bsp_sdcard_acquire();
         if (err == ESP_OK) {
-            err = get_file_list_by_ext("/sdcard/video", ".avi", &avi_files);
+            err = get_file_list_by_ext(VIDEO_FOLDER, ".avi", &avi_files);
             bsp_sdcard_release();
         }
         if (err == ESP_OK) {

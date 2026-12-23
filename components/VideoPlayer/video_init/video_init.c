@@ -376,7 +376,9 @@ static void select_video(lv_event_t *e) {
     lv_obj_remove_flag(video_paly_bg,LV_OBJ_FLAG_HIDDEN);
     esp_lv_adapter_refresh_now(s_player.disp);
     esp_lv_adapter_set_dummy_draw(s_player.disp,true);
-    if(video_player_play_path(lv_list_get_button_text(list1,item))!=ESP_OK) atomic_store(&s_finished,true);
+    char path[sizeof(s_player.current_file)];
+    snprintf(path,sizeof(path),VIDEO_FOLDER "/%s",lv_list_get_button_text(list1,item));
+    if(video_player_play_path(path)!=ESP_OK) atomic_store(&s_finished,true);
 }
 static void stop_video(lv_event_t *e) {
     (void)e; video_player_stop();
@@ -407,7 +409,8 @@ void init_video_ui_screen(lv_obj_t *parent,generic_file_list_t *files) {
     lv_obj_set_style_border_width(list1,0,0);
     lv_obj_set_scroll_dir(list1,LV_DIR_VER);
     for(int i=0;i<files->count;++i) {
-        lv_obj_t *item=lv_list_add_button(list1,LV_SYMBOL_VIDEO,files->list[i]);
+        // The button shows the file name; select_video() adds the folder again.
+        lv_obj_t *item=lv_list_add_button(list1,LV_SYMBOL_VIDEO,files->list[i]+sizeof(VIDEO_FOLDER));
         lv_obj_set_style_text_font(item,&ui_font_14,0);
         lv_obj_add_event_cb(item,select_video,LV_EVENT_CLICKED,NULL);
     }

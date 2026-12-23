@@ -12,6 +12,8 @@ typedef struct {
     int count;
 } generic_file_list_t;
 
+#define VIDEO_FOLDER "/sdcard/video"
+
 esp_err_t get_file_list_by_ext(const char *base_path, const char *ext, generic_file_list_t *file_list);
 
 void video_player_start(lv_display_t *disp,const char **file_list,int file_count);
