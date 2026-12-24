@@ -34,6 +34,21 @@ wifi_join_error_t wifi_rules_timeout(const wifi_join_failures_t *failures, bool 
     return had_failure ? WIFI_JOIN_ERR_OTHER : WIFI_JOIN_ERR_TIMEOUT;
 }
 
+wifi_radio_step_t wifi_rules_radio(wifi_attempts_t *attempts, bool saved_network,
+                                   bool connected, int64_t now_us)
+{
+    if (connected) {
+        *attempts = (wifi_attempts_t){0};
+        return WIFI_RADIO_KEEP;
+    }
+    if (!saved_network) return WIFI_RADIO_STOP;
+    if (attempts->started && now_us < attempts->next_us) return WIFI_RADIO_KEEP;
+    if (attempts->started == WIFI_ATTEMPTS) return WIFI_RADIO_STOP;
+    ++attempts->started;
+    attempts->next_us = now_us + WIFI_ATTEMPT_US;
+    return WIFI_RADIO_CONNECT;
+}
+
 static void remove_at(wifi_network_t *list, size_t count, size_t index)
 {
     memmove(&list[index], &list[index + 1], (count - index - 1) * sizeof(*list));

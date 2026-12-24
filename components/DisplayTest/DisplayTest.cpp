@@ -30,11 +30,10 @@ bool DisplayTest::run() {
     lv_obj_remove_flag(root_,LV_OBJ_FLAG_GESTURE_BUBBLE|LV_OBJ_FLAG_SCROLL_CHAIN);
     lv_obj_add_event_cb(root_,touch,LV_EVENT_ALL,this);
     color_index_=0; last_tap_=0; exit_requested_=false;
-    button_presses_=bsp_user_button_get_press_count();
     timer_=lv_timer_create(cycle,1000,this);
     exit_timer_=lv_timer_create(poll,30,this);
     if(!timer_ || !exit_timer_) { close(); return false; }
-    ESP_LOGI("display_test","RGB/yellow/white, one second each; double tap or BOOT to exit");
+    ESP_LOGI("display_test","RGB/yellow/white, one second each; double tap to exit");
     return true;
 }
 void DisplayTest::cycle(lv_timer_t *timer) {
@@ -61,7 +60,7 @@ void DisplayTest::touch(lv_event_t *event) {
 }
 void DisplayTest::poll(lv_timer_t *timer) {
     auto *app=static_cast<DisplayTest *>(lv_timer_get_user_data(timer));
-    if(app->exit_requested_ || app->button_presses_!=bsp_user_button_get_press_count()) {
+    if(app->exit_requested_) {
         lv_timer_pause(timer); app->back();
     }
 }
@@ -71,7 +70,7 @@ bool DisplayTest::pause() {
     last_tap_=0; return true;
 }
 bool DisplayTest::resume() {
-    button_presses_=bsp_user_button_get_press_count(); last_tap_=0; exit_requested_=false;
+    last_tap_=0; exit_requested_=false;
     if(timer_) lv_timer_resume(timer_);
     if(exit_timer_) lv_timer_resume(exit_timer_);
     return true;

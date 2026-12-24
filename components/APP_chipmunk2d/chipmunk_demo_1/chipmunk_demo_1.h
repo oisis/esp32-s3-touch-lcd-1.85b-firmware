@@ -18,6 +18,8 @@ void start_chipmunk_esp_example_1(qmi8658_dev_t *qmi8658);
 void chipmunk_game_deinit(void);
 void chipmunk_game_resume(void);
 void chipmunk_game_pause(void);
+/* The framed field of a running game, or NULL. */
+lv_obj_t *chipmunk_game_area(void);
 
 #ifdef __cplusplus
 }

@@ -10,7 +10,9 @@
 #include "diskio_sdmmc.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
+#include "esp_lcd_panel_commands.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
 #include "esp_codec_dev_defaults.h"
@@ -30,6 +32,8 @@ static lv_display_t *display;
 static lv_indev_t *input;
 static bool backlight_ready, display_started, port_initialized;
 static bool backlight_released;
+static bool panel_asleep;
+static int64_t panel_asleep_since; // us
 static int brightness = CONFIG_BSP_LCD_BRIGHTNESS, brightness_limit = 100; // changed under backlight_mutex
 static SemaphoreHandle_t backlight_mutex;
 static SemaphoreHandle_t sd_mutex;
@@ -308,8 +312,7 @@ static esp_err_t bsp_audio_init_channels(const i2s_std_config_t *i2s_config)
     }
     ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(tx, &cfg), TAG, "I2S TX");
     ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(rx, &cfg), TAG, "I2S RX");
-    ESP_RETURN_ON_ERROR(i2s_channel_enable(tx), TAG, "I2S TX enable");
-    ESP_RETURN_ON_ERROR(i2s_channel_enable(rx), TAG, "I2S RX enable");
+    // The channels stay disabled until a codec is opened: a running one keeps MCLK and a PM lock.
     audio_codec_i2s_cfg_t data = {};
     data.port = BSP_I2S_NUM;
     data.tx_handle = tx;
@@ -340,6 +343,13 @@ esp_err_t bsp_audio_init_voice_24k(void)
     return bsp_audio_init(&cfg);
 }
 
+/* The drivers leave a new codec powered, and the amplifier on, until its first close. */
+static void codec_sleep(const audio_codec_if_t *chip)
+{
+    if (chip->enable(chip, true) != ESP_CODEC_DEV_OK || chip->enable(chip, false) != ESP_CODEC_DEV_OK)
+        ESP_LOGW(TAG, "Audio codec stays powered");
+}
+
 esp_codec_dev_handle_t bsp_audio_codec_speaker_init(void)
 {
     if (codec) return codec;
@@ -365,6 +375,9 @@ esp_codec_dev_handle_t bsp_audio_codec_speaker_init(void)
         chip.hw_gain.codec_dac_voltage = 3.3f;
         codec_if = es8311_codec_new(&chip);
         if (!codec_if) goto failed;
+        // Amplifier off before the DAC powers up, so the speaker does not pop.
+        gpio_set_level(BSP_AUDIO_PA, 0);
+        codec_sleep(codec_if);
         esp_codec_dev_cfg_t dev = {};
         dev.dev_type = ESP_CODEC_DEV_TYPE_OUT;
         dev.codec_if = codec_if;
@@ -394,6 +407,7 @@ static esp_codec_dev_handle_t bsp_audio_codec_microphone_new(unsigned index, uin
     chip.mic_selected = mic_selected;
     mic.codec_if = es7210_codec_new(&chip);
     if (mic.codec_if) {
+        codec_sleep(mic.codec_if);
         esp_codec_dev_cfg_t dev = {};
         dev.dev_type = ESP_CODEC_DEV_TYPE_IN;
         dev.codec_if = mic.codec_if;
@@ -441,7 +455,8 @@ esp_err_t bsp_display_brightness_init(void)
     timer.duty_resolution = LEDC_TIMER_10_BIT;
     timer.timer_num = LEDC_TIMER_1;
     timer.freq_hz = 5000;
-    timer.clk_cfg = LEDC_AUTO_CLK;
+    // APB follows the CPU clock; the crystal keeps the PWM steady.
+    timer.clk_cfg = LEDC_USE_XTAL_CLK;
     ESP_RETURN_ON_ERROR(ledc_timer_config(&timer), TAG, "Backlight timer");
     ledc_channel_config_t channel = {};
     channel.gpio_num = BSP_LCD_BACKLIGHT;
@@ -509,6 +524,51 @@ esp_err_t bsp_display_show(void)
     bsp_display_unlock();
     if (ret == ESP_OK) ESP_LOGI(TAG, "Initial UI frame flushed; backlight enabled at %d%%", brightness);
     return ret;
+}
+
+static constexpr int64_t PANEL_SLEEP_MS = 120;
+
+// The panel driver has no sleep commands. QSPI wraps a command in the write opcode.
+static esp_err_t panel_command(uint8_t command)
+{
+    return esp_lcd_panel_io_tx_param(lcd_io, (0x02 << 24) | (command << 8), nullptr, 0);
+}
+
+static esp_err_t panel_sleep(void)
+{
+    ESP_RETURN_ON_ERROR(bsp_display_brightness_limit(0), TAG, "Backlight");
+    lv_display_enable_invalidation(display, false);
+    panel_asleep = true;
+    // Each command waits for the queued colour transfers first.
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_disp_on_off(panel, false), TAG, "Display off");
+    const esp_err_t ret = panel_command(LCD_CMD_SLPIN);
+    panel_asleep_since = esp_timer_get_time();
+    return ret;
+}
+
+static esp_err_t panel_wake(void)
+{
+    // First of all, so that a failed transfer cannot leave LVGL switched off.
+    lv_display_enable_invalidation(display, true);
+    panel_asleep = false;
+    // The controller needs this long after either sleep command before it takes the other one.
+    const int64_t asleep_ms = (esp_timer_get_time() - panel_asleep_since) / 1000;
+    if (asleep_ms < PANEL_SLEEP_MS) vTaskDelay(pdMS_TO_TICKS(PANEL_SLEEP_MS - asleep_ms));
+    ESP_RETURN_ON_ERROR(panel_command(LCD_CMD_SLPOUT), TAG, "Sleep out");
+    vTaskDelay(pdMS_TO_TICKS(PANEL_SLEEP_MS));
+    lv_obj_invalidate(lv_display_get_screen_active(display));
+    lv_refr_now(display);
+    // Only a drawn and transferred frame is shown, so no old one flashes.
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(lcd_io, -1, nullptr, 0), TAG, "Frame transfer");
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_disp_on_off(panel, true), TAG, "Display on");
+    return bsp_display_brightness_limit(100);
+}
+
+esp_err_t bsp_display_sleep(bool sleep)
+{
+    if (!display_started) return ESP_ERR_INVALID_STATE;
+    if (sleep == panel_asleep) return ESP_OK;
+    return sleep ? panel_sleep() : panel_wake();
 }
 
 static const uint8_t lcd_cmd_data_0[] = {0x28};
@@ -1456,6 +1516,8 @@ lv_display_t *bsp_display_start(void)
 {
     bsp_display_cfg_t cfg = {};
     cfg.lv_adapter_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG();
+    // LVGL reads the time itself, so the adapter's tick timer may be slow.
+    cfg.lv_adapter_cfg.tick_period_ms = 1000;
     cfg.buffer_size = BSP_LCD_H_RES * CONFIG_BSP_LCD_BUFFER_HEIGHT;
     cfg.double_buffer = true;
     cfg.flags.buff_spiram = false;
@@ -1473,6 +1535,7 @@ lv_display_t *bsp_display_start_with_config(const bsp_display_cfg_t *cfg)
     if (bsp_board_status.i2c != ESP_OK) return nullptr;
     bsp_board_status.display = esp_lv_adapter_init(&cfg->lv_adapter_cfg);
     if (bsp_board_status.display != ESP_OK) return nullptr;
+    lv_tick_set_cb([]() -> uint32_t { return static_cast<uint32_t>(esp_timer_get_time() / 1000); });
     port_initialized = true;
     display = bsp_display_lcd_init(cfg);
     if (!display) { bsp_board_status.display = ESP_FAIL; goto failed; }

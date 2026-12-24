@@ -28,11 +28,12 @@ bool Sensor::run() {
     lv_obj_set_height(status_,lv_font_get_line_height(&ui_font_12));
     lv_obj_set_style_text_align(status_,LV_TEXT_ALIGN_CENTER,0);
     timer_=lv_timer_create(poll,100,this);
+    bsp_imu_set_active(true); // on failure the screen says there is no IMU
     if(!timer_ || !start("sensor",4096)) { close(); return false; }
     return true;
 }
 void Sensor::work() {
-    int64_t next_rtc=0,next_rtc_retry=0,last_imu=0;
+    int64_t next_rtc=0,next_rtc_retry=0,last_imu=esp_timer_get_time();
     esp_err_t last_rtc_error=ESP_ERR_NOT_FINISHED;
     while(!stopping()) {
         auto now=esp_timer_get_time();
@@ -56,7 +57,7 @@ void Sensor::work() {
         if(err!=ESP_ERR_NOT_FINISHED || now-last_imu>1000000) {
             portENTER_CRITICAL(&lock_); imu_error_=err; if(err==ESP_OK) motion_=m; portEXIT_CRITICAL(&lock_);
         }
-        vTaskDelay(pdMS_TO_TICKS(100));
+        rest(100);
     }
 }
 void Sensor::refresh() {
@@ -78,7 +79,13 @@ void Sensor::refresh() {
 }
 void Sensor::poll(lv_timer_t *t) { static_cast<Sensor *>(lv_timer_get_user_data(t))->refresh(); }
 void Sensor::event(lv_event_t *e) { static_cast<Sensor *>(lv_event_get_user_data(e))->back(); }
-bool Sensor::pause() { if(timer_) lv_timer_pause(timer_); stop(); return true; }
-bool Sensor::resume() { if(timer_) lv_timer_resume(timer_); return start("sensor",4096); }
-bool Sensor::close() { stop(); if(timer_) { lv_timer_delete(timer_); timer_=nullptr; } if(root_) lv_obj_delete(root_); root_=nullptr; return true; }
+bool Sensor::pause() { if(timer_) lv_timer_pause(timer_); stop(); bsp_imu_set_active(false); return true; }
+bool Sensor::resume() {
+    if(timer_) lv_timer_resume(timer_);
+    bsp_imu_set_active(true);
+    if(start("sensor",4096)) return true;
+    bsp_imu_set_active(false);
+    return false;
+}
+bool Sensor::close() { stop(); bsp_imu_set_active(false); if(timer_) { lv_timer_delete(timer_); timer_=nullptr; } if(root_) lv_obj_delete(root_); root_=nullptr; return true; }
 }

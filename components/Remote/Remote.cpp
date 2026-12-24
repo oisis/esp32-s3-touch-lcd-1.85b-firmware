@@ -55,7 +55,6 @@ bool Remote::run()
     left_ = button(root_, "", 0, 0, 10, 10, 0, event, this);
     right_ = button(root_, "", 0, 0, 10, 10, 0, event, this);
     page_ = Page::None;
-    button_presses_ = bsp_user_button_get_press_count();
     timer_ = lv_timer_create(poll, 100, this);
     if (!timer_) { close(); return false; }
     startWorker();
@@ -76,7 +75,7 @@ bool Remote::startWorker()
 void Remote::work()
 {
     if (media_remote_start() != ESP_OK) { failed_ = true; return; }
-    while (!stopping()) vTaskDelay(pdMS_TO_TICKS(50));
+    while (!stopping()) rest(50);
     media_remote_stop();
 }
 
@@ -164,19 +163,12 @@ void Remote::event(lv_event_t *e)
 void Remote::poll(lv_timer_t *timer)
 {
     auto *self = static_cast<Remote *>(lv_timer_get_user_data(timer));
-    const uint32_t presses = bsp_user_button_get_press_count();
-    if (presses != self->button_presses_) {
-        self->button_presses_ = presses;
-        self->notifyCoreClosed();
-        return;
-    }
     self->refresh();
 }
 
 bool Remote::pause() { if (timer_) lv_timer_pause(timer_); stop(); return true; }
 bool Remote::resume()
 {
-    button_presses_ = bsp_user_button_get_press_count();
     if (timer_) lv_timer_resume(timer_);
     page_ = Page::None;     // a question from before the pause has lost its context
     startWorker();

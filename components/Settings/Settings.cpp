@@ -18,7 +18,7 @@ using namespace settings_ui;
 
 namespace {
 enum Action : int { BACK = 1, OPEN_WIFI, OPEN_LANGUAGE, OPEN_SD, OPEN_ABOUT, CHECK_SD, BRIGHTNESS, VOLUME,
-                    OPEN_ZONE, SAVE_ZONE, OPEN_WALLPAPER, START_DISK, OPEN_FORMAT, FORMAT_SD,
+                    OPEN_ZONE, SAVE_ZONE, OPEN_WALLPAPER, OPEN_TAILSCALE, START_DISK, OPEN_FORMAT, FORMAT_SD,
                     CHOOSE_WALLPAPER, /* plus a wallpaper id */
                     CHOOSE_LANGUAGE = CHOOSE_WALLPAPER + WALLPAPER_BUILT_IN + 1 /* plus a ui_lang_t: keep it last */ };
 
@@ -78,11 +78,12 @@ void Settings::show(Page page)
 {
     commit_controls();
     if (page_ == WIFI) wifi_.close();
+    if (page_ == TAILSCALE) tailscale_.close();
     lv_obj_clean(body_);
     free_previews();
     lv_obj_scroll_to_y(body_, 0, LV_ANIM_OFF);
     page_ = page;
-    const bool scrolls = page == SD || page == ABOUT;
+    const bool scrolls = page == SD || page == ABOUT || page == TAILSCALE;
     if (scrolls) lv_obj_remove_flag(scroll_hint_, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(scroll_hint_, LV_OBJ_FLAG_HIDDEN);
     // The home page has a third row of tiles.
@@ -121,18 +122,23 @@ void Settings::show(Page page)
         }
         enabled(sliders_[1], bsp_get_init_status()->audio == ESP_OK);
         const char *titles[] = {"Wi-Fi", tr(TXT_SET_LANGUAGE), tr(TXT_SET_SD), tr(TXT_SET_DEVICE),
-                                tr(TXT_SET_WALLPAPER)};
-        const Action actions[] = {OPEN_WIFI, OPEN_LANGUAGE, OPEN_SD, OPEN_ABOUT, OPEN_WALLPAPER};
-        for (int i = 0; i < 5; ++i) {
-            // The fifth tile is alone in the middle of the third row.
-            auto *tile = button(body_, nullptr, i == 4 ? 64 : i % 2 ? 128 : 0, 128 + i / 2 * 42,
-                                120, 36, actions[i], event, this);
-            auto *caption = label(tile, titles[i], 6, 0, 108, &ui_font_14);
+                                tr(TXT_SET_WALLPAPER), "Tailscale"};
+        const Action actions[] = {OPEN_WIFI, OPEN_LANGUAGE, OPEN_SD, OPEN_ABOUT, OPEN_WALLPAPER, OPEN_TAILSCALE};
+        for (int i = 0; i < 6; ++i) {
+            // The third row is narrower: the round screen cuts its outer corners.
+            const bool low = i >= 4;
+            const int width = low ? 108 : 120;
+            auto *tile = button(body_, nullptr, i % 2 ? 128 : low ? 14 : 0, 126 + i / 2 * 38,
+                                width, 34, actions[i], event, this);
+            auto *caption = label(tile, titles[i], 4, 0, width - 8, &ui_font_14);
             lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_CENTER, 0);
             lv_obj_center(caption);
         }
     } else if (page == WIFI) {
         wifi_.open(root_, body_, title_);
+    } else if (page == TAILSCALE) {
+        set_text(title_, "Tailscale");
+        tailscale_.open(body_);
     } else if (page == FORMAT) {
         show_format();
     } else if (page == LANGUAGE) {
@@ -316,6 +322,13 @@ void Settings::refresh()
 {
     if (!body_) return;
     if (page_ == WIFI) { wifi_.refresh(); return; }
+    if (page_ == TAILSCALE) {
+        tailscale_.refresh();
+        // Its length depends on the state.
+        const bool scrolls = lv_obj_get_scroll_top(body_) > 0 || lv_obj_get_scroll_bottom(body_) > 0;
+        lv_obj_set_flag(scroll_hint_, LV_OBJ_FLAG_HIDDEN, !scrolls);
+        return;
+    }
     if (page_ == WALLPAPER) { refresh_wallpaper(); return; }
     settings_snapshot_t snapshot;
     settings_service_snapshot(&snapshot);
@@ -411,6 +424,7 @@ void Settings::event(lv_event_t *e)
     case OPEN_ZONE: app->show(ZONE); break;
     case SAVE_ZONE: app->save_zone(); break;
     case OPEN_WALLPAPER: app->show(WALLPAPER); break;
+    case OPEN_TAILSCALE: app->show(TAILSCALE); break;
     case CHECK_SD: settings_service_check_sd(); app->refresh(); break;
     case START_DISK: usb_disk_enter(); break;
     case OPEN_FORMAT: app->show(FORMAT); break;
@@ -422,6 +436,7 @@ void Settings::poll(lv_timer_t *timer) { static_cast<Settings *>(lv_timer_get_us
 bool Settings::back()
 {
     if (page_ == WIFI && wifi_.back()) return true;
+    if (page_ == TAILSCALE && tailscale_.back()) return true;
     if (page_ == ZONE) { show(LANGUAGE); return true; }
     if (page_ == FORMAT) { show(SD); return true; }
     if (page_ != HOME) { show(HOME); return true; }
@@ -432,6 +447,7 @@ bool Settings::close()
     commit_controls();
     if (timer_) { lv_timer_delete(timer_); timer_ = nullptr; }
     wifi_.close();
+    tailscale_.close();
     if (root_) lv_obj_delete(root_);
     free_previews();
     root_ = body_ = title_ = scroll_hint_ = roller_ = disk_button_ = format_button_ = nullptr;

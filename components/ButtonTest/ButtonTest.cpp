@@ -100,6 +100,7 @@ bool ButtonTest::run()
     refresh();
     timer_ = lv_timer_create(poll, 50, this);
     if (!timer_ || !start("button_test", 4096, 2)) { close(); return false; }
+    BootPress::claim(nullptr, this); // the worker reads the button itself
     return true;
 }
 void ButtonTest::work()
@@ -134,7 +135,7 @@ void ButtonTest::work()
         publish(view);
         const int64_t elapsed_ms = (esp_timer_get_time() - sample_start) / 1000;
         // Always yield, including after an I2C error or timeout.
-        vTaskDelay(pdMS_TO_TICKS(elapsed_ms < SAMPLE_MS ? SAMPLE_MS - elapsed_ms : SAMPLE_MS));
+        rest(elapsed_ms < SAMPLE_MS ? SAMPLE_MS - elapsed_ms : SAMPLE_MS);
     }
 }
 void ButtonTest::refresh()
@@ -189,6 +190,7 @@ void ButtonTest::poll(lv_timer_t *timer)
 }
 bool ButtonTest::pause()
 {
+    BootPress::release(this);
     if (timer_) lv_timer_pause(timer_);
     stop();
     return true;
@@ -196,11 +198,13 @@ bool ButtonTest::pause()
 bool ButtonTest::resume()
 {
     if (!start("button_test", 4096, 2)) return false;
+    BootPress::claim(nullptr, this);
     if (timer_) lv_timer_resume(timer_);
     return true;
 }
 bool ButtonTest::close()
 {
+    BootPress::release(this);
     stop();
     if (timer_) { lv_timer_delete(timer_); timer_ = nullptr; }
     if (root_) { lv_obj_delete(root_); root_ = nullptr; }

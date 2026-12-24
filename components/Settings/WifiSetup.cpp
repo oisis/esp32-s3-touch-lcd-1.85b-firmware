@@ -39,6 +39,7 @@ bool is_saved(const wifi_manager_snapshot_t &wifi, const char *ssid)
 ui_text_id_t network_state(const wifi_manager_snapshot_t &wifi, const char *ssid)
 {
     if (!std::strcmp(wifi.ssid, ssid)) {
+        if (wifi.radio_off) return TXT_WIFI_OFF;
         if (wifi.connected) return TXT_WIFI_CONNECTED;
         if (wifi.connecting) return TXT_WIFI_CONNECTING;
     }

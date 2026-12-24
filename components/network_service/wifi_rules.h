@@ -1,4 +1,4 @@
-/* Decisions of the Wi-Fi join flow that do not need ESP-IDF. */
+/* Decisions of the Wi-Fi worker that do not need ESP-IDF. */
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -31,6 +31,26 @@ typedef struct {
     uint8_t password_failures;
     uint8_t not_found_failures;
 } wifi_join_failures_t;
+
+#define WIFI_ATTEMPTS 5
+#define WIFI_ATTEMPT_US (12LL * 1000000)
+
+/* Attempts at the saved network since it last gave an address; zero it to
+ * start a fresh set. */
+typedef struct {
+    uint8_t started;
+    int64_t next_us; /* end of the running attempt */
+} wifi_attempts_t;
+
+typedef enum {
+    WIFI_RADIO_KEEP,
+    WIFI_RADIO_CONNECT, /* start the next attempt */
+    WIFI_RADIO_STOP,
+} wifi_radio_step_t;
+
+/* What the radio has to do now. Do not ask while a scan or a join uses it. */
+wifi_radio_step_t wifi_rules_radio(wifi_attempts_t *attempts, bool saved_network,
+                                   bool connected, int64_t now_us);
 
 /* reason is wifi_event_sta_disconnected_t.reason. WIFI_JOIN_ERR_NONE means
  * that the attempt goes on; the time limit is the caller's job. */

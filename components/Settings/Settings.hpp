@@ -3,6 +3,7 @@
 #include "systems/phone/esp_brookesia_phone_app.hpp"
 #include "ui_text.h"
 #include "wallpaper.hpp"
+#include "TailscaleSetup.hpp"
 #include "WifiSetup.hpp"
 
 namespace esp_brookesia::apps {
@@ -20,7 +21,7 @@ protected:
     bool pause() override;
     bool resume() override;
 private:
-    enum Page { HOME, WIFI, SD, FORMAT, ABOUT, LANGUAGE, ZONE, WALLPAPER };
+    enum Page { HOME, WIFI, SD, FORMAT, ABOUT, LANGUAGE, ZONE, WALLPAPER, TAILSCALE };
     static Settings *instance_;
     static void event(lv_event_t *event);
     static void poll(lv_timer_t *timer);
@@ -49,5 +50,6 @@ private:
     bool dirty_[2] = {};
     int current_[2] = {};
     WifiSetup wifi_;
+    TailscaleSetup tailscale_;
 };
 }

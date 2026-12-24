@@ -45,6 +45,23 @@ inline lv_obj_t *screen(const char *title,lv_event_cb_t cb,void *ctx) {
 }
 }
 
+// BOOT belongs to the system: standby, the assistant, switching off. The app in front may take the
+// short presses for itself; then neither standby nor the assistant happens. LVGL task only.
+class BootPress {
+public:
+    using Handler=void (*)(void *context);
+    // Call from run() and resume(). The handler may be null.
+    static void claim(Handler handler,void *context) { claimed_=true; handler_=handler; context_=context; }
+    // Call from pause() and close(). Another owner's claim is left alone.
+    static void release(void *context) { if(context==context_) { claimed_=false; handler_=nullptr; context_=nullptr; } }
+    static bool claimed() { return claimed_; }
+    static void deliver() { if(handler_) handler_(context_); }
+private:
+    static inline bool claimed_=false;
+    static inline Handler handler_=nullptr;
+    static inline void *context_=nullptr;
+};
+
 // Workers never call LVGL or take its lock. Closing an APP joins the worker
 // before deleting buffers; all input/decoder/hardware resources have one owner.
 class AppWorker {
@@ -61,10 +78,15 @@ public:
         return true;
     }
     void stop() { stop_=true; while(active_) vTaskDelay(pdMS_TO_TICKS(10)); }
+    // While nothing is shown, rest() waits long enough for the chip to sleep in between.
+    static void setUnseen(bool unseen) { unseen_=unseen; }
 protected:
     bool stopping() const { return stop_.load(); }
+    // The pause of a worker loop that only serves what is on the screen.
+    static void rest(uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(unseen_.load() && ms<250 ? 250 : ms)); }
     virtual void work()=0;
 private:
     static void entry(void *p) { auto *w=static_cast<AppWorker *>(p); w->work(); w->active_=false; vTaskDeleteWithCaps(nullptr); }
     std::atomic<bool> stop_{false},active_{false};
+    static inline std::atomic<bool> unseen_{false};
 };

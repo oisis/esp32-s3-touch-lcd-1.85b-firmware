@@ -1,6 +1,7 @@
 // Modified from the Waveshare factory application; see NOTICE.
 /* One worker owns the station connection and read-only scans.
- * It keeps the saved network connected; without one the station stays idle. */
+ * It connects the saved network and stops the radio when that keeps failing or
+ * without one; a scan or a join starts it again. */
 #include "wifi_manager.h"
 #include "regions.h"
 #include "usb_time.h"
@@ -27,8 +28,7 @@
 #define SCAN_DONE_BIT BIT1
 #define SCAN_FAILED_BIT BIT2
 #define ASSOCIATED_BIT BIT3
-#define CONNECT_TIMEOUT_US (45LL * 1000000)
-#define RETRY_US (10LL * 1000000)
+#define SNTP_RETRY_US (10LL * 1000000)
 /* The first attempts at the saved network often fail right after a restart. */
 #define QUICK_RETRY_US 1000000LL
 #define QUICK_RETRIES 5
@@ -62,6 +62,7 @@ static bool time_from_computer;
 static int64_t computer_time_offset_us;
 static bool computer_time_pending; /* COMMAND_SET_TIME is queued */
 static uint32_t rtc_sync_generation;
+static void (*radio_stop_hook)(void);
 
 /* Owned by the worker task. view.ssid is the network the station is set to. */
 static wifi_manager_snapshot_t view;
@@ -70,8 +71,9 @@ static wifi_join_failures_t join_failures;
 static uint32_t active_join_id;
 static bool joining, join_had_failure, driver_configured, scan_active;
 static int64_t associate_deadline, address_deadline, join_retry_at;
-static int64_t scan_deadline, attempt_deadline, next_retry;
+static int64_t scan_deadline, quick_retry_at;
 static int quick_retries; /* used since the network was set or lost */
+static wifi_attempts_t attempts;
 
 static void wipe(void *secret, size_t length)
 {
@@ -285,7 +287,7 @@ static void poll_time_sync(bool connected)
         next_pending_log=now+30000000;
         ESP_LOGI(TAG,"SNTP started: " TIME_SERVER " (waiting for reply)");
     } else {
-        retry_at=now+RETRY_US;
+        retry_at=now+SNTP_RETRY_US;
         ESP_LOGW(TAG,"SNTP start failed; retrying: %s",esp_err_to_name(result));
     }
 }
@@ -416,14 +418,13 @@ static void use_saved_network(void)
     const bool stored=load_credentials(&saved);
     driver_configured=configure_station(&saved);
     view.connected=false;
-    view.connecting=stored;
+    view.connecting=stored && !view.radio_off;
     view.credentials_saved=stored;
     memcpy(view.ssid,saved.ssid,sizeof(view.ssid));
     memcpy(view.saved_ssid,saved.ssid,sizeof(view.saved_ssid));
     wipe(&saved,sizeof(saved));
-    next_retry=esp_timer_get_time();
+    quick_retry_at=0;
     quick_retries=0;
-    attempt_deadline=next_retry+CONNECT_TIMEOUT_US;
     set_message(stored?"Connecting to Wi-Fi...":"Wi-Fi is not set up.");
 }
 
@@ -442,6 +443,42 @@ static esp_err_t initialize_radio(void)
     if (result==ESP_OK) result=esp_wifi_set_mode(WIFI_MODE_STA);
     if (result==ESP_OK) result=bsp_wifi_start();
     return result;
+}
+
+/* A scan or a join needs the radio; the saved network then gets a fresh set of attempts. */
+static void wake_radio(void)
+{
+    attempts=(wifi_attempts_t){0};
+    quick_retry_at=0;
+    quick_retries=0;
+    if (!view.radio_off) return;
+    xQueueReset(disconnects); /* left over from the stop */
+    const esp_err_t result=bsp_wifi_start();
+    if (result!=ESP_OK) ESP_LOGW(TAG,"Wi-Fi start failed: %s",esp_err_to_name(result));
+    view.radio_off=result!=ESP_OK;
+    publish();
+}
+
+void wifi_manager_set_radio_stop_hook(void (*hook)(void))
+{
+    radio_stop_hook=hook;
+}
+
+static void stop_radio(void)
+{
+    if (radio_stop_hook) radio_stop_hook();
+    leave_network(); /* so that the stop ends no link and no attempt */
+    const esp_err_t result=esp_wifi_stop();
+    if (result!=ESP_OK) ESP_LOGW(TAG,"Wi-Fi stop failed: %s",esp_err_to_name(result));
+    /* The driver keeps a forgotten password until it takes the empty configuration. */
+    if (!view.ssid[0] && !driver_configured) {
+        const wifi_credentials_t none={0};
+        driver_configured=configure_station(&none);
+    }
+    view.radio_off=true;
+    view.connecting=false;
+    set_message("Wi-Fi is off.");
+    ESP_LOGI(TAG,"Wi-Fi off: %s",view.ssid[0]?"network unavailable":"no saved network");
 }
 
 void wifi_manager_get_scan_snapshot(wifi_scan_snapshot_t *out)
@@ -525,6 +562,7 @@ static void finish_scan(esp_err_t error)
 
 static void start_scan(void)
 {
+    wake_radio();
     /* A disconnected STA may still be trying to associate. Suspend retries
      * for the survey; an established connection stays up. */
     if (!view.connected) {
@@ -546,7 +584,6 @@ static void start_scan(void)
     scan_active=result==ESP_OK;
     scan_deadline=esp_timer_get_time()+15000000;
     if (!scan_active) finish_scan(result);
-    next_retry=scan_active?scan_deadline:esp_timer_get_time();
 }
 
 static void poll_scan(void)
@@ -559,7 +596,6 @@ static void poll_scan(void)
     if (!done) esp_wifi_scan_stop();
     finish_scan(!done?ESP_ERR_TIMEOUT:(bits&SCAN_FAILED_BIT)?ESP_FAIL:ESP_OK);
     scan_active=false;
-    next_retry=now;
 }
 
 static void abort_scan(void)
@@ -589,6 +625,7 @@ static void start_join(void)
     wipe(&pending_join,sizeof(pending_join));
     active_join_id=snapshot.join_id; /* no newer join is accepted while this one runs */
     portEXIT_CRITICAL(&snapshot_lock);
+    wake_radio();
     view.connected=false;
     view.connecting=true;
     memcpy(view.ssid,candidate.ssid,sizeof(view.ssid));
@@ -723,11 +760,11 @@ static void poll_failed_attempts(int64_t now)
         ESP_LOGW(TAG,"Not connected: reason %u",lost.reason);
         if (quick_retries>=QUICK_RETRIES) continue;
         ++quick_retries;
-        next_retry=now+QUICK_RETRY_US;
+        quick_retry_at=now+QUICK_RETRY_US;
     }
 }
 
-/* Keeps the saved network connected, however long the router stays away. */
+/* Connects the saved network and gives the radio up when that does not work. */
 static void poll_connection(void)
 {
     const int64_t now=esp_timer_get_time();
@@ -740,31 +777,26 @@ static void poll_connection(void)
     } else if (view.connected && !(xEventGroupGetBits(events)&CONNECTED_BIT)) {
         view.connected=false;
         view.connecting=true;
-        attempt_deadline=now+CONNECT_TIMEOUT_US;
-        next_retry=now+QUICK_RETRY_US;
         quick_retries=0;
         set_message("Wi-Fi disconnected. Reconnecting...");
     }
-    if (!view.ssid[0]) {
-        /* The driver keeps a forgotten password until it takes the empty configuration. */
-        if (!driver_configured && now>=next_retry) {
-            const wifi_credentials_t none={0};
-            driver_configured=configure_station(&none);
-            next_retry=now+RETRY_US;
-        }
-        return;
-    }
     poll_failed_attempts(now);
-    if (view.connected || scan_active) return;
-    if (now>=next_retry) {
+    if (view.radio_off || scan_active) return;
+
+    switch (wifi_rules_radio(&attempts,view.ssid[0]!=0,view.connected,now)) {
+    case WIFI_RADIO_CONNECT:
+        quick_retry_at=0;
+        if (!driver_configured) use_saved_network();
         if (driver_configured) esp_wifi_connect();
-        else use_saved_network();
-        next_retry=now+RETRY_US;
-        if (!view.connecting) { view.connecting=true; attempt_deadline=now+CONNECT_TIMEOUT_US; publish(); }
-    }
-    if (view.connecting && now>=attempt_deadline) {
-        view.connecting=false;
-        set_message("Network unavailable. Check 2.4 GHz; retrying...");
+        if (!view.connecting) { view.connecting=true; publish(); }
+        break;
+    case WIFI_RADIO_STOP: stop_radio(); break;
+    case WIFI_RADIO_KEEP:
+        if (!view.connected && quick_retry_at && now>=quick_retry_at) {
+            quick_retry_at=0;
+            esp_wifi_connect();
+        }
+        break;
     }
 }
 
@@ -785,7 +817,7 @@ static void network_worker(void *arg)
 
     for (;;) {
         command_t command;
-        if (xQueueReceive(commands,&command,pdMS_TO_TICKS(100))==pdTRUE) {
+        if (xQueueReceive(commands,&command,pdMS_TO_TICKS(250))==pdTRUE) {
             switch (command) {
             case COMMAND_SCAN: start_scan(); break;
             case COMMAND_JOIN: start_join(); break;

@@ -35,7 +35,7 @@ private:
     int count_=8,pending_count_=8;
     int32_t rotation_=0,spin_start_=0,spin_target_=0;
     int64_t started_at_=0,paused_at_=0;
-    uint32_t duration_=0,button_presses_=0;
+    uint32_t duration_=0;
     bool spinning_=false,touch_active_=false;
     lv_point_t touch_start_={};
 };

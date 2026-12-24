@@ -18,18 +18,21 @@
 #include "Games.hpp"
 #include "MicTest.hpp"
 #include "ButtonTest.hpp"
+#include "Assistant.hpp"
 #include "DisplayTest.hpp"
 #include "AppGroup.hpp"
 #include "VideoPlayer.hpp"
 #include "Remote.hpp"
 #include "chipmunk2d_game.hpp"
 #include "wifi_manager.h"
+#include "tailscale_service.h"
 #include "settings_service.h"
 #include "ui_fonts.h"
 #include "ui_text.h"
 #include "usb_disk.h"
 #include "wallpaper.hpp"
-#include "screen_idle.hpp"
+#include "standby.hpp"
+#include "power.hpp"
 
 using namespace esp_brookesia;
 using namespace esp_brookesia::gui;
@@ -120,9 +123,14 @@ static bool app_start()
         if (!phone->getDisplay().getAppLauncher()->removeIcon(id)) ESP_LOGW(TAG, "%s keeps its desktop icon", entry.name);
         entry.group->add(entry.app);
     }
+    // Opened by BOOT only. The framework gives every installed app an icon, so it is removed.
+    auto *assistant = Assistant::requestInstance();
+    const int assistant_id = assistant ? phone->installApp(assistant) : -1;
+    if (assistant_id < 0) ESP_LOGW(TAG, "Assistant unavailable");
+    else if (!phone->getDisplay().getAppLauncher()->removeIcon(assistant_id)) ESP_LOGW(TAG, "Assistant keeps its desktop icon");
     if (!lv_timer_create(update_desktop, 1000, phone)) ESP_LOGW(TAG, "Desktop timer unavailable");
     if (!usb_disk_prompt_start()) ESP_LOGW(TAG, "USB disk prompt unavailable");
-    if (!screen_idle_start(phone)) ESP_LOGW(TAG, "The screen stays on");
+    if (!standby_start(phone)) ESP_LOGW(TAG, "No standby: the screen stays on");
     ESP_LOGI(TAG, "1.85B round desktop ready: 360x360, 2x2 icons/page, %u/%u APPs", installed,
              unsigned(sizeof(apps) / sizeof(apps[0])));
     return installed > 0;
@@ -130,8 +138,11 @@ static bool app_start()
 
 static void desktop_start()
 {
+    // Not in disk mode: the USB OTG driver holds no lock against a slower bus clock.
+    power_start();
     if (!battery_service_start()) ESP_LOGE(TAG, "Battery worker unavailable");
     if (!wifi_manager_init()) ESP_LOGE(TAG, "Network worker unavailable");
+    if (!tailscale_service_init()) ESP_LOGE(TAG, "Tailscale unavailable");
     if (!app_start()) {
         ESP_LOGE(TAG, "Desktop startup failed");
         if (bsp_display_lock(1000)) {

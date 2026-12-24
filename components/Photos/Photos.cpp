@@ -136,7 +136,7 @@ void Photos::work() {
             slots_[free_slot].valid=decoded; snprintf(slots_[free_slot].error,sizeof(slots_[free_slot].error),"%s",failure);
             slots_[free_slot].index=index; xSemaphoreGive(mutex_);
         }
-        vTaskDelay(pdMS_TO_TICKS(20));
+        rest(20);
     }
     media_files_free(&files); if(mounted==ESP_OK) bsp_sdcard_release();
 }

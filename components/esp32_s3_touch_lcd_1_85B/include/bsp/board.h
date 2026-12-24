@@ -23,10 +23,11 @@ const bsp_init_status_t *bsp_get_init_status(void);
 lv_display_t *bsp_display_get(void);
 esp_lcd_touch_handle_t bsp_touch_get_handle(void);
 esp_err_t bsp_user_button_init(void);
-uint32_t bsp_user_button_get_press_count(void);
-/* While the screen is dimmed or dark, a press counts here instead, so APPs do not react to it. */
-void bsp_user_button_wake_only(bool enable);
-uint32_t bsp_user_button_get_wake_count(void);
+/* Debounced edges of BOOT; the callback runs in the esp_timer task. */
+typedef void (*bsp_button_cb_t)(bool pressed);
+void bsp_user_button_set_callback(bsp_button_cb_t callback);
+/* Stops the button's 5 ms timer while the chip may sleep. Any task, not an interrupt. */
+void bsp_user_button_sleep(bool sleep);
 
 typedef enum {
     BSP_BUTTON_ID_BOOT,
@@ -52,7 +53,16 @@ esp_err_t bsp_rtc_set_datetime(const bsp_sensor_datetime_t *datetime);
 /* Unix time of a calendar returned by bsp_rtc_get_datetime(). */
 time_t bsp_rtc_to_epoch(const bsp_sensor_datetime_t *utc);
 esp_err_t bsp_imu_init(void);
+/* Off after init. Turn on while an APP is in front; readings need about 200 ms to start. */
+esp_err_t bsp_imu_set_active(bool active);
 esp_err_t bsp_imu_get_data(bsp_imu_data_t *data);
+/* Wake on motion: the sensor only watches for movement, and gives no readings meanwhile. Ending it
+ * brings back what bsp_imu_set_active() last asked for. */
+esp_err_t bsp_imu_wake_on_motion(bool enable);
+/* True once for movement since the last call; only during wake on motion. */
+bool bsp_imu_motion(void);
+/* Stops the sensor and its oscillator until the next start of the board. */
+void bsp_imu_power_down(void);
 /* The original gravity game uses the same BSP-owned QMI8658 handle.
  * Its acceleration unit remains m/s²; do not reconfigure or delete the handle. */
 qmi8658_dev_t *bsp_imu_get_handle(void);
@@ -87,6 +97,19 @@ esp_err_t bsp_sdcard_unmount(void);
  * an APP uses the card; meanwhile the card counts as in use and acquire fails at once. */
 esp_err_t bsp_sdcard_format(void);
 esp_err_t bsp_sdcard_get_info(bsp_sdcard_info_t *info);
+
+/* The pins that wake the chip from light sleep: touch and BOOT, both low. While armed they belong to
+ * the BSP. The callback runs in an interrupt, once per pin until the next rearm. */
+typedef void (*bsp_wake_cb_t)(bool touch);
+void bsp_wake_arm(bsp_wake_cb_t callback);
+void bsp_wake_rearm(void);
+void bsp_wake_disarm(void);
+
+/* Switches off: panel, card and motion sensor, then deep sleep until BOOT is pressed again. Waits
+ * for BOOT to be released. The caller stops its media and radios first. With the display lock. */
+void bsp_power_off(void);
+/* Deep sleep at once, without any cleaning up. Any task. */
+void bsp_deep_sleep(void);
 
 /* Driver/netif initialization only. Credentials and scanning belong to APPs. */
 esp_err_t bsp_wifi_init(void);

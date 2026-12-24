@@ -164,6 +164,57 @@ static void test_equal_and_long(void)
     CHECK(count == 1 && strlen(list[0].ssid) == 32 && list[0].rssi == -50);
 }
 
+static wifi_attempts_t attempts;
+
+static wifi_radio_step_t step(bool saved, bool connected, int64_t seconds)
+{
+    return wifi_rules_radio(&attempts, saved, connected, seconds * 1000000);
+}
+
+/* Five attempts from the given time on, then the radio stops 12 s after the last. */
+static void check_full_set(int64_t start)
+{
+    for (int i = 0; i < 5; ++i) {
+        CHECK(step(true, false, start + 12 * i) == WIFI_RADIO_CONNECT);
+        CHECK(step(true, false, start + 12 * i + 11) == WIFI_RADIO_KEEP);
+    }
+    CHECK(step(true, false, start + 60) == WIFI_RADIO_STOP);
+    CHECK(step(true, false, start + 600) == WIFI_RADIO_STOP);
+}
+
+static void test_attempts(void)
+{
+    attempts = (wifi_attempts_t){0};
+    check_full_set(0); /* time 0 is a valid start */
+
+    attempts = (wifi_attempts_t){0}; /* a scan or a join asks for a fresh set */
+    check_full_set(1000);
+}
+
+static void test_connection_resets_attempts(void)
+{
+    attempts = (wifi_attempts_t){0};
+    CHECK(step(true, false, 100) == WIFI_RADIO_CONNECT);
+    CHECK(step(true, false, 112) == WIFI_RADIO_CONNECT);
+    CHECK(step(true, true, 115) == WIFI_RADIO_KEEP);
+    CHECK(step(true, true, 500) == WIFI_RADIO_KEEP);
+    check_full_set(501); /* the link is lost: the first attempt starts at once */
+
+    /* An address in the last attempt keeps the radio on. */
+    attempts = (wifi_attempts_t){0};
+    for (int i = 0; i < 5; ++i) CHECK(step(true, false, 12 * i) == WIFI_RADIO_CONNECT);
+    CHECK(step(true, true, 60) == WIFI_RADIO_KEEP);
+    CHECK(step(true, false, 61) == WIFI_RADIO_CONNECT);
+}
+
+static void test_no_saved_network(void)
+{
+    attempts = (wifi_attempts_t){0};
+    CHECK(step(false, false, 0) == WIFI_RADIO_STOP);
+    CHECK(step(false, true, 1) == WIFI_RADIO_KEEP); /* joined, but it could not be saved */
+    CHECK(step(false, false, 2) == WIFI_RADIO_STOP);
+}
+
 int main(void)
 {
     test_disconnect();
@@ -173,6 +224,9 @@ int main(void)
     test_supported_wins();
     test_overflow();
     test_equal_and_long();
+    test_attempts();
+    test_connection_resets_attempts();
+    test_no_saved_network();
     puts("wifi_rules: OK");
     return 0;
 }

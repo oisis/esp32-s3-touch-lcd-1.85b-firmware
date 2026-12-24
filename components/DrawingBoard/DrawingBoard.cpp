@@ -19,7 +19,7 @@ esp_brookesia::systems::phone::App::Config fullscreen_config()
 {
     auto config = esp_brookesia::systems::phone::App::Config::SIMPLE_CONSTRUCTOR(&image_draw, false, false);
     // Edge swipes must remain drawable, including the bottom home-gesture area.
-    // This flag only affects Touch Test. The back button and BOOT provide exits.
+    // This flag only affects Touch Test. The back button provides the exit.
     config.flags.enable_navigation_gesture = false;
     return config;
 }
@@ -96,9 +96,6 @@ bool DrawingBoard::run()
     lv_obj_set_style_text_color(clear_icon,lv_color_hex(0x376df6),0);
     lv_obj_center(clear_icon);
 
-    button_presses_ = bsp_user_button_get_press_count();
-    exit_timer_ = lv_timer_create(poll_exit, 50, this);
-    if (!exit_timer_) { close(); return false; }
     return true;
 }
 
@@ -164,21 +161,10 @@ void DrawingBoard::back_event(lv_event_t *event)
     if (lv_obj_get_user_data(target)) app->clear();
     else app->back();
 }
-
-void DrawingBoard::poll_exit(lv_timer_t *timer)
-{
-    auto *app = static_cast<DrawingBoard *>(lv_timer_get_user_data(timer));
-    const uint32_t presses = bsp_user_button_get_press_count();
-    if (presses != app->button_presses_) {
-        app->button_presses_ = presses;
-        app->back();
-    }
-}
 bool DrawingBoard::back() { stroke_ = false; return notifyCoreClosed(); }
 bool DrawingBoard::close()
 {
     stroke_ = false;
-    if (exit_timer_) { lv_timer_delete(exit_timer_); exit_timer_ = nullptr; }
     if (root_) lv_obj_delete(root_);
     root_ = canvas_ = nullptr;
     if (pixels_) {
@@ -191,14 +177,11 @@ bool DrawingBoard::deinit() { return close(); }
 bool DrawingBoard::pause()
 {
     stroke_ = false;
-    if (exit_timer_) lv_timer_pause(exit_timer_);
     return true;
 }
 bool DrawingBoard::resume()
 {
     stroke_ = false;
-    button_presses_ = bsp_user_button_get_press_count();
-    if (exit_timer_) lv_timer_resume(exit_timer_);
     return true;
 }
 }

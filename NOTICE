@@ -71,6 +71,12 @@ TinyCrypt, in NimBLE                   BSD-3-Clause, and BSD-2-Clause for micro-
 Mbed TLS                               Apache-2.0 (chosen from Apache-2.0 or GPL-2.0)
 http_parser                            MIT
 cJSON                                  MIT
+MicroLink                              MIT, Copyright (c) 2025-2026 Cameron
+                                       Malone; LICENSES/MicroLink.txt
+wireguard-lwip, in MicroLink           BSD-3-Clause, Copyright (c) 2021 Daniel
+                                       Hope; LICENSES/wireguard-lwip.txt
+X25519, in MicroLink                   MIT, Copyright (c) 2015-2016 Cryptography
+                                       Research, Inc.; LICENSES/X25519.txt
 SPIFFS                                 MIT
 FatFs                                  FatFs license, BSD style
 newlib                                 Several BSD-style licenses

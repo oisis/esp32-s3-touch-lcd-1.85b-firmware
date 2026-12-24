@@ -463,6 +463,10 @@ static bool isGamePaused = false;
 static lv_timer_t *game_timer = NULL;
 
 // ========================== 外部调用接口 ==========================
+lv_obj_t *chipmunk_game_area(void) {
+    return bg;
+}
+
 void chipmunk_game_pause(void) {
     if(isGameOver || isGamePaused) return;
     isGamePaused = true;

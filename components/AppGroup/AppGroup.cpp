@@ -35,9 +35,6 @@ bool AppGroup::run()
         const int left = (BSP_LCD_H_RES - static_cast<int>(row) * 90 + 6) / 2;
         for (unsigned i = 0; i < app_count_; ++i) createTile(apps_[i], {left + static_cast<int>(i % row) * 90, 88 + static_cast<int>(i / row) * 102, 84, 98, 56, &ui_font_12});
     }
-    button_presses_ = bsp_user_button_get_press_count();
-    timer_ = lv_timer_create(poll, 50, this);
-    if (!timer_) { close(); return false; }
     return true;
 }
 
@@ -96,26 +93,8 @@ void AppGroup::appEvent(lv_event_t *e)
     self->start(self->getId());
 }
 
-void AppGroup::poll(lv_timer_t *timer)
-{
-    auto *self = static_cast<AppGroup *>(lv_timer_get_user_data(timer));
-    const uint32_t presses = bsp_user_button_get_press_count();
-    if (presses == self->button_presses_) return;
-    self->button_presses_ = presses;
-    // An app started from the menu does not pause it; BOOT belongs to that app then.
-    if (lv_screen_active() == lv_obj_get_screen(self->root_)) self->back();
-}
-
-bool AppGroup::pause() { if (timer_) lv_timer_pause(timer_); return true; }
-bool AppGroup::resume()
-{
-    button_presses_ = bsp_user_button_get_press_count();
-    if (timer_) lv_timer_resume(timer_);
-    return true;
-}
 bool AppGroup::close()
 {
-    if (timer_) { lv_timer_delete(timer_); timer_ = nullptr; }
     if (root_) lv_obj_delete(root_);
     root_ = nullptr;
     return true;

@@ -92,6 +92,14 @@ int bsp_display_brightness_get(void);
 esp_err_t bsp_display_brightness_limit(int limit_percent);
 
 /**
+ * @brief Puts the panel to sleep or wakes it
+ *
+ * Asleep, the backlight is off and LVGL invalidates nothing. Waking redraws the current screen
+ * before the backlight comes on, which takes about 150 ms. Call with the display lock held.
+ */
+esp_err_t bsp_display_sleep(bool sleep);
+
+/**
  * @brief Draw the active LVGL screen, wait for SPI DMA, then release backlight
  *
  * Call after creating the desktop. Uses the desired brightness, including any

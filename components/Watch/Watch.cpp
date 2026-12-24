@@ -120,7 +120,6 @@ bool Watch::run()
     hands_=app_ui::box(root_,0,0,SIZE,SIZE,FACE,0);
     lv_obj_set_style_bg_opa(hands_,LV_OPA_TRANSP,0);
     lv_obj_add_event_cb(hands_,draw_hands,LV_EVENT_DRAW_MAIN,this);
-    button_presses_=bsp_user_button_get_press_count();
     refresh();
     apply_mode();
     timer_=lv_timer_create(tick,33,this);
@@ -247,12 +246,6 @@ void Watch::tick(lv_timer_t *timer)
 {
     auto *self=static_cast<Watch *>(lv_timer_get_user_data(timer));
     if (self->closing_) return;
-    const uint32_t presses=bsp_user_button_get_press_count();
-    if (presses!=self->button_presses_) {
-        self->button_presses_=presses;
-        self->back();
-        return;
-    }
     self->refresh();
 }
 
@@ -272,7 +265,6 @@ bool Watch::resume()
 {
     if (!root_) return false;
     closing_=false; touch_active_=false; swiped_=true;
-    button_presses_=bsp_user_button_get_press_count();
     refresh();
     if (timer_) lv_timer_resume(timer_);
     return true;

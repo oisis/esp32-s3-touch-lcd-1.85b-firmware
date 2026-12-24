@@ -7,6 +7,7 @@
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_event.h"
+#include "esp_timer.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "nvs_flash.h"
@@ -23,9 +24,15 @@ static qmi8658_dev_t imu;
 static i2c_master_dev_handle_t battery;
 static bool battery_profile_ready;
 static bool rtc_ready, imu_ready, wifi_ready;
+static int64_t imu_data_from; // 0 while the sensor is off
+// Changed under SensorLock. imu_wom without imu_wom_wanted: the sensor could not be restored yet.
+static bool imu_wanted, imu_wom, imu_wom_wanted;
+static uint8_t imu_ctrl2, imu_ctrl5; // as before wake on motion
+// The gyroscope takes about 150 ms to start.
+static constexpr int64_t IMU_START_US = 200000;
 static button_handle_t boot_button;
-static std::atomic<uint32_t> button_presses{0}, wake_presses{0};
-static std::atomic<bool> button_wakes_only{false};
+static std::atomic<bsp_button_cb_t> button_callback{nullptr};
+static std::atomic<bool> button_asleep{false};
 bsp_init_status_t bsp_board_status = {
     ESP_ERR_INVALID_STATE, ESP_ERR_INVALID_STATE, ESP_ERR_INVALID_STATE,
     ESP_ERR_INVALID_STATE, ESP_ERR_INVALID_STATE, ESP_ERR_INVALID_STATE,
@@ -53,10 +60,10 @@ bool bsp_board_i2c_in_use(void)
 
 const bsp_init_status_t *bsp_get_init_status(void) { return &bsp_board_status; }
 
-static void button_pressed(void *, void *)
+static void button_edge(void *, void *pressed)
 {
-    if (button_wakes_only) wake_presses.fetch_add(1);
-    else button_presses.fetch_add(1);
+    const bsp_button_cb_t callback = button_callback;
+    if (callback) callback(pressed != nullptr);
 }
 esp_err_t bsp_user_button_init(void)
 {
@@ -66,14 +73,24 @@ esp_err_t bsp_user_button_init(void)
     gpio.gpio_num = BSP_BUTTON_BOOT;
     gpio.active_level = 0;
     ESP_RETURN_ON_ERROR(iot_button_new_gpio_device(&cfg, &gpio, &boot_button), TAG, "BOOT button");
-    esp_err_t ret = iot_button_register_cb(boot_button, BUTTON_PRESS_DOWN, nullptr, button_pressed, nullptr);
+    esp_err_t ret = iot_button_register_cb(boot_button, BUTTON_PRESS_DOWN, nullptr, button_edge, reinterpret_cast<void *>(1));
+    if (ret == ESP_OK) ret = iot_button_register_cb(boot_button, BUTTON_PRESS_UP, nullptr, button_edge, nullptr);
     if (ret != ESP_OK) { iot_button_delete(boot_button); boot_button = nullptr; }
     return ret;
 }
 
-uint32_t bsp_user_button_get_press_count(void) { return button_presses.load(); }
-uint32_t bsp_user_button_get_wake_count(void) { return wake_presses.load(); }
-void bsp_user_button_wake_only(bool enable) { button_wakes_only = enable; }
+void bsp_user_button_set_callback(bsp_button_cb_t callback) { button_callback = callback; }
+
+void bsp_user_button_sleep(bool sleep)
+{
+    if (!boot_button) return;
+    if (!sleep) {
+        button_asleep = false;
+        iot_button_resume();
+    } else if (!button_asleep.exchange(true)) {
+        iot_button_stop();
+    }
+}
 
 esp_err_t bsp_button_get_pressed(bsp_button_id_t button, bool *pressed)
 {
@@ -250,6 +267,40 @@ esp_err_t bsp_rtc_init(void)
     return ret;
 }
 
+// Registers and the command of wake on motion, from the QMI8658A datasheet.
+static constexpr uint8_t IMU_CAL1_L = 0x0b, IMU_CAL1_H = 0x0c, IMU_STATUSINT = 0x2d;
+static constexpr uint8_t IMU_CMD_ACK = 0x00, IMU_CMD_WRITE_WOM = 0x08;
+// Lifting the board changes the acceleration by several hundred mg between two samples; typing or a
+// knock on the table it lies on stays well below this.
+static constexpr uint8_t IMU_WOM_THRESHOLD_MG = 120;
+// One second of samples is ignored after the start. Bits 7:6 zero: INT1, starting low.
+static constexpr uint8_t IMU_WOM_BLANKING = 21;
+static constexpr uint8_t IMU_ACCEL_2G_LOW_POWER_21HZ = QMI8658_ACCEL_ODR_LOWPOWER_21HZ;
+
+static esp_err_t imu_wait_command_done(bool done)
+{
+    for (unsigned attempt = 0; attempt < 20; ++attempt) {
+        uint8_t status = 0;
+        ESP_RETURN_ON_ERROR(qmi8658_read_register(&imu, IMU_STATUSINT, &status, 1), TAG, "IMU status");
+        if (((status & 0x80) != 0) == done) return ESP_OK;
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+    return ESP_ERR_TIMEOUT;
+}
+
+// A threshold of zero ends wake on motion. The sensors must be off.
+static esp_err_t imu_write_wom(uint8_t threshold_mg)
+{
+    // Completion is reported in STATUSINT, not on the interrupt pin.
+    ESP_RETURN_ON_ERROR(qmi8658_write_register(&imu, QMI8658_CTRL8, 0x80), TAG, "IMU handshake");
+    ESP_RETURN_ON_ERROR(qmi8658_write_register(&imu, IMU_CAL1_L, threshold_mg), TAG, "IMU threshold");
+    ESP_RETURN_ON_ERROR(qmi8658_write_register(&imu, IMU_CAL1_H, IMU_WOM_BLANKING), TAG, "IMU blanking");
+    ESP_RETURN_ON_ERROR(qmi8658_write_register(&imu, QMI8658_CTRL9, IMU_CMD_WRITE_WOM), TAG, "IMU command");
+    const esp_err_t done = imu_wait_command_done(true);
+    ESP_RETURN_ON_ERROR(qmi8658_write_register(&imu, QMI8658_CTRL9, IMU_CMD_ACK), TAG, "IMU acknowledge");
+    return done == ESP_OK ? imu_wait_command_done(false) : done;
+}
+
 esp_err_t bsp_imu_init(void)
 {
     if (imu_ready) return ESP_OK;
@@ -261,7 +312,12 @@ esp_err_t bsp_imu_init(void)
         ESP_RETURN_ON_ERROR(qmi8658_set_accel_range(&imu, QMI8658_ACCEL_RANGE_8G), TAG, "IMU range");
         ESP_RETURN_ON_ERROR(qmi8658_set_accel_odr(&imu, QMI8658_ACCEL_ODR_500HZ), TAG, "IMU rate");
         qmi8658_set_accel_unit_mps2(&imu, true);
-        return qmi8658_write_register(&imu, QMI8658_CTRL5, 0x03);
+        ESP_RETURN_ON_ERROR(qmi8658_write_register(&imu, QMI8658_CTRL5, 0x03), TAG, "IMU filter");
+        // The init leaves both sensors measuring; APPs turn them on while they need them.
+        ESP_RETURN_ON_ERROR(qmi8658_enable_sensors(&imu, QMI8658_DISABLE_ALL), TAG, "IMU off");
+        // The sensor keeps wake on motion through a restart of the chip.
+        if (imu_write_wom(0) != ESP_OK) ESP_LOGW(TAG, "QMI8658 wake on motion not cleared");
+        return ESP_OK;
     };
     const esp_err_t ret = configure();
     if (ret == ESP_OK) imu_ready = true;
@@ -272,11 +328,94 @@ esp_err_t bsp_imu_init(void)
     return ret;
 }
 
+// Called with SensorLock held.
+static esp_err_t imu_apply_active(bool active)
+{
+    const esp_err_t ret = qmi8658_enable_sensors(&imu,
+        active ? QMI8658_ENABLE_ACCEL | QMI8658_ENABLE_GYRO : QMI8658_DISABLE_ALL);
+    if (ret == ESP_OK) imu_data_from = active ? esp_timer_get_time() + IMU_START_US : 0;
+    return ret;
+}
+
+// Called with SensorLock held.
+static esp_err_t imu_start_wom(void)
+{
+    ESP_RETURN_ON_ERROR(qmi8658_read_register(&imu, QMI8658_CTRL2, &imu_ctrl2, 1), TAG, "IMU rate");
+    ESP_RETURN_ON_ERROR(qmi8658_read_register(&imu, QMI8658_CTRL5, &imu_ctrl5, 1), TAG, "IMU filter");
+    imu_wom = true; // from here on the sensor has to be restored
+    ESP_RETURN_ON_ERROR(imu_apply_active(false), TAG, "IMU off");
+    // The low-pass filter would follow the low rate and hide the movement.
+    ESP_RETURN_ON_ERROR(qmi8658_write_register(&imu, QMI8658_CTRL5, 0), TAG, "IMU filter");
+    ESP_RETURN_ON_ERROR(qmi8658_write_register(&imu, QMI8658_CTRL2, IMU_ACCEL_2G_LOW_POWER_21HZ), TAG, "IMU rate");
+    ESP_RETURN_ON_ERROR(imu_write_wom(IMU_WOM_THRESHOLD_MG), TAG, "IMU wake on motion");
+    return qmi8658_enable_sensors(&imu, QMI8658_ENABLE_ACCEL);
+}
+
+// Called with SensorLock held. The driver's cached scales stay valid: its setters were not used.
+static esp_err_t imu_stop_wom(void)
+{
+    ESP_RETURN_ON_ERROR(qmi8658_enable_sensors(&imu, QMI8658_DISABLE_ALL), TAG, "IMU off");
+    ESP_RETURN_ON_ERROR(imu_write_wom(0), TAG, "IMU wake on motion");
+    ESP_RETURN_ON_ERROR(qmi8658_write_register(&imu, QMI8658_CTRL2, imu_ctrl2), TAG, "IMU rate");
+    ESP_RETURN_ON_ERROR(qmi8658_write_register(&imu, QMI8658_CTRL5, imu_ctrl5), TAG, "IMU filter");
+    imu_wom = false;
+    return imu_apply_active(imu_wanted);
+}
+
+esp_err_t bsp_imu_set_active(bool active)
+{
+    if (!imu_ready) return ESP_ERR_INVALID_STATE;
+    SensorLock lock;
+    imu_wanted = active;
+    if (!imu_wom) return imu_apply_active(active);
+    return imu_wom_wanted ? ESP_OK : imu_stop_wom();
+}
+
+esp_err_t bsp_imu_wake_on_motion(bool enable)
+{
+    if (!imu_ready) return ESP_ERR_INVALID_STATE;
+    SensorLock lock;
+    if (enable && imu_wom && imu_wom_wanted) return ESP_OK;
+    imu_wom_wanted = enable;
+    // Also a restore that failed before: the start must not save the settings of wake on motion.
+    esp_err_t ret = imu_wom ? imu_stop_wom() : ESP_OK;
+    if (!enable) return ret;
+    if (ret == ESP_OK) ret = imu_start_wom();
+    if (ret != ESP_OK) {
+        imu_wom_wanted = false;
+        if (imu_wom) imu_stop_wom();
+    }
+    return ret;
+}
+
+bool bsp_imu_motion(void)
+{
+    if (!imu_ready) return false;
+    SensorLock lock;
+    uint8_t status = 0;
+    // Reading clears the event.
+    return imu_wom && qmi8658_read_register(&imu, QMI8658_STATUS1, &status, 1) == ESP_OK && (status & 0x04);
+}
+
+void bsp_imu_power_down(void)
+{
+    if (!imu_ready) return;
+    bsp_imu_wake_on_motion(false);
+    SensorLock lock;
+    imu_apply_active(false);
+    uint8_t ctrl1 = 0;
+    // SensorDisable stops the oscillator; the next init writes CTRL1 afresh.
+    if (qmi8658_read_register(&imu, QMI8658_CTRL1, &ctrl1, 1) == ESP_OK)
+        qmi8658_write_register(&imu, QMI8658_CTRL1, ctrl1 | 0x01);
+}
+
 esp_err_t bsp_imu_get_data(bsp_imu_data_t *data)
 {
     if (!data) return ESP_ERR_INVALID_ARG;
     if (!imu_ready) return ESP_ERR_INVALID_STATE;
     SensorLock lock;
+    if (!imu_data_from) return ESP_ERR_INVALID_STATE;
+    if (esp_timer_get_time() < imu_data_from) return ESP_ERR_NOT_FINISHED;
     qmi8658_data_t sample = {};
     ESP_RETURN_ON_ERROR(qmi8658_read_sensor_data(&imu, &sample), TAG, "IMU read");
     // The APP-facing values use g; the original game keeps its m/s² handle.
@@ -551,6 +690,7 @@ esp_err_t bsp_init(bool usb_disk)
 {
     // Hold the backlight off from the start of board initialization.
     ESP_RETURN_ON_ERROR(bsp_display_brightness_init(), TAG, "Backlight initialization");
+    bsp_board_pins_init();
     esp_err_t ret = nvs_flash_init();
     // Preserve saved data on NVS incompatibility; report instead of silently erasing.
     ESP_RETURN_ON_ERROR(ret, TAG, "NVS initialization");

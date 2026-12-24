@@ -84,7 +84,7 @@ void Music::work() {
             if(audio) { bsp_extra_audio_drain(); bsp_extra_codec_dev_stop(); bsp_extra_audio_release(); audio=false; rate=0; }
             if(v.ready && v.playing) snprintf(v.status,sizeof(v.status),"%s",tr(TXT_MUSIC_PAUSED));
             v.playing=false;
-            publish(v); vTaskDelay(pdMS_TO_TICKS(30)); continue;
+            publish(v); rest(30); continue;
         }
         if(!input) {
             input=fopen(files.paths[index],"rb");

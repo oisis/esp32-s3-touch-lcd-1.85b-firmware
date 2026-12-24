@@ -17,8 +17,6 @@ protected:
     bool back() override { return notifyCoreClosed(); }
     bool close() override;
     bool deinit() override;
-    bool pause() override;
-    bool resume() override;
 private:
     static constexpr unsigned MAX_APPS = 6, ROW = 3;
     struct Tile { int x, y, w, h, icon; const lv_font_t *font; };
@@ -26,13 +24,10 @@ private:
     void start(int id);
     bool contains(int id) const;
     static void event(lv_event_t *);
-    static void poll(lv_timer_t *);
     static void appEvent(lv_event_t *);
     systems::phone::Phone *phone_ = nullptr;
     systems::phone::App *apps_[MAX_APPS] = {};
     unsigned app_count_ = 0;
-    uint32_t button_presses_ = 0;
     lv_obj_t *root_ = nullptr;
-    lv_timer_t *timer_ = nullptr;
 };
 }

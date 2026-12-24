@@ -104,7 +104,6 @@ bool LuckyWheel::run()
     lv_obj_set_style_radius(options_,22,0);
     lv_obj_set_style_bg_color(options_,lv_color_hex(CREAM),0);
     lv_obj_set_style_bg_color(options_,lv_color_hex(0xece5d6),LV_STATE_PRESSED);
-    button_presses_=bsp_user_button_get_press_count();
     timer_=lv_timer_create(tick,33,this);
     if (!timer_) { close(); return false; }
     return true;
@@ -270,8 +269,6 @@ void LuckyWheel::touch(lv_event_t *event)
 void LuckyWheel::tick(lv_timer_t *timer)
 {
     auto *self=static_cast<LuckyWheel *>(lv_timer_get_user_data(timer));
-    const uint32_t presses=bsp_user_button_get_press_count();
-    if (self->button_presses_!=presses) { self->button_presses_=presses; self->notifyCoreClosed(); return; }
     if (!self->spinning_) return;
     const uint32_t elapsed=static_cast<uint32_t>((esp_timer_get_time()-self->started_at_)/1000);
     self->rotation_=wheel_ease_out(self->spin_start_,self->spin_target_,elapsed,self->duration_);
@@ -298,7 +295,7 @@ bool LuckyWheel::pause()
 bool LuckyWheel::resume()
 {
     if (paused_at_ && spinning_) started_at_+=esp_timer_get_time()-paused_at_;
-    paused_at_=0; button_presses_=bsp_user_button_get_press_count();
+    paused_at_=0;
     if (timer_) lv_timer_resume(timer_);
     return true;
 }

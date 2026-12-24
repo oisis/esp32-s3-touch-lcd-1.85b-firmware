@@ -24,7 +24,6 @@ private:
     lv_obj_t *root_=nullptr;
     lv_timer_t *timer_=nullptr, *exit_timer_=nullptr;
     unsigned color_index_=0;
-    uint32_t button_presses_=0;
     int64_t pressed_at_=0, last_tap_=0;
     lv_point_t start_={}, previous_tap_={};
     bool moved_=false, exit_requested_=false;

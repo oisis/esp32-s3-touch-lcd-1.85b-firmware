@@ -32,7 +32,6 @@ private:
     lv_timer_t *timer_=nullptr;
     watch_angles_t angles_={};
     lv_point_t touch_start_={};
-    uint32_t button_presses_=0;
     int mode_=0;
     bool valid_=false,touch_active_=false,swiped_=false,closing_=false;
     time_t last_second_=(time_t)-1;

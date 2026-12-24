@@ -30,7 +30,6 @@ private:
     static Remote *instance_;
     std::atomic<bool> failed_{false};
     Page page_ = Page::None;
-    uint32_t button_presses_ = 0;
     lv_obj_t *root_ = nullptr, *title_ = nullptr, *detail_ = nullptr, *message_ = nullptr, *play_ = nullptr;
     lv_obj_t *controls_ = nullptr, *left_ = nullptr, *right_ = nullptr;
     lv_timer_t *timer_ = nullptr;

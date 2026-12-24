@@ -15,6 +15,7 @@ typedef struct {
     bool ready;
     bool connected;
     bool connecting;
+    bool radio_off; /* switched off: the network stayed away, or none is saved */
     bool credentials_saved; /* a network is stored in NVS */
     char ssid[33];
     char message[80];
@@ -27,10 +28,14 @@ typedef struct {
     bool join_saved; /* with WIFI_JOIN_OK: the joined network was written to NVS */
 } wifi_manager_snapshot_t;
 
-/* Start after BSP init. Connects only with saved credentials. */
+/* Start after BSP init. Connects only with saved credentials; without a
+ * connection the radio stops until a scan or a join is requested. */
 bool wifi_manager_init(void);
 void wifi_manager_get_snapshot(wifi_manager_snapshot_t *out);
 bool wifi_manager_is_connected(void);
+/* Called on the network worker before it switches the radio off; it may block
+ * for a moment. One hook, for a service that closes its connections first. */
+void wifi_manager_set_radio_stop_hook(void (*hook)(void));
 
 typedef enum {
     WIFI_REQ_OK,
