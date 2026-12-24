@@ -1,4 +1,5 @@
 // Modified from the Waveshare factory application; see NOTICE.
+#include <algorithm>
 #include <atomic>
 #include "bsp/esp-bsp.h"
 #include "bsp/touch.h"
@@ -29,7 +30,8 @@ static lv_display_t *display;
 static lv_indev_t *input;
 static bool backlight_ready, display_started, port_initialized;
 static bool backlight_released;
-static int brightness = CONFIG_BSP_LCD_BRIGHTNESS;
+static int brightness = CONFIG_BSP_LCD_BRIGHTNESS, brightness_limit = 100; // changed under backlight_mutex
+static SemaphoreHandle_t backlight_mutex;
 static SemaphoreHandle_t sd_mutex;
 static sdmmc_card_t *sdcard;
 static std::atomic<unsigned> sd_leases; // changed under sd_mutex, read anywhere
@@ -429,6 +431,8 @@ esp_err_t bsp_audio_i2s_write(void *data, size_t size, size_t *written, uint32_t
 esp_err_t bsp_display_brightness_init(void)
 {
     if (backlight_ready) return ESP_OK;
+    if (!backlight_mutex) backlight_mutex = xSemaphoreCreateMutex();
+    if (!backlight_mutex) return ESP_ERR_NO_MEM;
     // Drive BL low before LCD reset or power configuration can expose blank GRAM.
     ESP_RETURN_ON_ERROR(gpio_set_level(BSP_LCD_BACKLIGHT, 0), TAG, "Backlight off level");
     ESP_RETURN_ON_ERROR(gpio_set_direction(BSP_LCD_BACKLIGHT, GPIO_MODE_OUTPUT), TAG, "Backlight off GPIO");
@@ -450,15 +454,35 @@ esp_err_t bsp_display_brightness_init(void)
     return ESP_OK;
 }
 
+// The caller holds backlight_mutex.
+static esp_err_t backlight_apply(int percent, int limit)
+{
+    const int duty = backlight_released ? std::min(percent, limit) * 1023 / 100 : 0;
+    ESP_RETURN_ON_ERROR(ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, duty), TAG, "Backlight duty");
+    ESP_RETURN_ON_ERROR(ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1), TAG, "Backlight update");
+    brightness = percent;
+    brightness_limit = limit;
+    return ESP_OK;
+}
+
 esp_err_t bsp_display_brightness_set(int percent)
 {
     if (percent < 0 || percent > 100) return ESP_ERR_INVALID_ARG;
     if (!backlight_ready) return ESP_ERR_INVALID_STATE;
-    const int duty = backlight_released ? percent * 1023 / 100 : 0;
-    ESP_RETURN_ON_ERROR(ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, duty), TAG, "Backlight duty");
-    ESP_RETURN_ON_ERROR(ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1), TAG, "Backlight update");
-    brightness = percent;
-    return ESP_OK;
+    xSemaphoreTake(backlight_mutex, portMAX_DELAY);
+    const esp_err_t ret = backlight_apply(percent, brightness_limit);
+    xSemaphoreGive(backlight_mutex);
+    return ret;
+}
+
+esp_err_t bsp_display_brightness_limit(int limit)
+{
+    if (limit < 0 || limit > 100) return ESP_ERR_INVALID_ARG;
+    if (!backlight_ready) return ESP_ERR_INVALID_STATE;
+    xSemaphoreTake(backlight_mutex, portMAX_DELAY);
+    const esp_err_t ret = backlight_apply(brightness, limit);
+    xSemaphoreGive(backlight_mutex);
+    return ret;
 }
 
 int bsp_display_brightness_get(void) { return brightness; }
@@ -476,9 +500,11 @@ esp_err_t bsp_display_show(void)
     // Drain the final QSPI DMA transfer before releasing the initial backlight hold.
     esp_err_t ret = esp_lcd_panel_io_tx_param(lcd_io, -1, nullptr, 0);
     if (ret == ESP_OK) {
+        xSemaphoreTake(backlight_mutex, portMAX_DELAY);
         backlight_released = true;
-        ret = bsp_display_brightness_set(brightness);
+        ret = backlight_apply(brightness, brightness_limit);
         if (ret != ESP_OK) backlight_released = false;
+        xSemaphoreGive(backlight_mutex);
     }
     bsp_display_unlock();
     if (ret == ESP_OK) ESP_LOGI(TAG, "Initial UI frame flushed; backlight enabled at %d%%", brightness);

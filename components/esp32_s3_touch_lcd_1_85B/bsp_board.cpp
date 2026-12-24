@@ -24,7 +24,8 @@ static i2c_master_dev_handle_t battery;
 static bool battery_profile_ready;
 static bool rtc_ready, imu_ready, wifi_ready;
 static button_handle_t boot_button;
-static std::atomic<uint32_t> button_presses{0};
+static std::atomic<uint32_t> button_presses{0}, wake_presses{0};
+static std::atomic<bool> button_wakes_only{false};
 bsp_init_status_t bsp_board_status = {
     ESP_ERR_INVALID_STATE, ESP_ERR_INVALID_STATE, ESP_ERR_INVALID_STATE,
     ESP_ERR_INVALID_STATE, ESP_ERR_INVALID_STATE, ESP_ERR_INVALID_STATE,
@@ -52,7 +53,11 @@ bool bsp_board_i2c_in_use(void)
 
 const bsp_init_status_t *bsp_get_init_status(void) { return &bsp_board_status; }
 
-static void button_pressed(void *, void *) { button_presses.fetch_add(1); }
+static void button_pressed(void *, void *)
+{
+    if (button_wakes_only) wake_presses.fetch_add(1);
+    else button_presses.fetch_add(1);
+}
 esp_err_t bsp_user_button_init(void)
 {
     if (boot_button) return ESP_OK;
@@ -67,6 +72,8 @@ esp_err_t bsp_user_button_init(void)
 }
 
 uint32_t bsp_user_button_get_press_count(void) { return button_presses.load(); }
+uint32_t bsp_user_button_get_wake_count(void) { return wake_presses.load(); }
+void bsp_user_button_wake_only(bool enable) { button_wakes_only = enable; }
 
 esp_err_t bsp_button_get_pressed(bsp_button_id_t button, bool *pressed)
 {

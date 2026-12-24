@@ -89,6 +89,11 @@ esp_err_t video_player_play_path(const char *path)
     return ESP_OK;
 }
 
+bool video_player_is_playing(void)
+{
+    return atomic_load(&s_playing);
+}
+
 void video_player_stop(void)
 {
     atomic_store(&s_cancelled,true);

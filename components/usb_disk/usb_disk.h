@@ -27,6 +27,9 @@ void usb_disk_run(void);
  * Call once, with the display lock held. */
 bool usb_disk_prompt_start(void);
 
+/* Whether that window is open. With the display lock held. */
+bool usb_disk_prompt_shown(void);
+
 #ifdef __cplusplus
 }
 #endif

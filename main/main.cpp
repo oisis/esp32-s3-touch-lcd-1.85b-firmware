@@ -29,6 +29,7 @@
 #include "ui_text.h"
 #include "usb_disk.h"
 #include "wallpaper.hpp"
+#include "screen_idle.hpp"
 
 using namespace esp_brookesia;
 using namespace esp_brookesia::gui;
@@ -121,6 +122,7 @@ static bool app_start()
     }
     if (!lv_timer_create(update_desktop, 1000, phone)) ESP_LOGW(TAG, "Desktop timer unavailable");
     if (!usb_disk_prompt_start()) ESP_LOGW(TAG, "USB disk prompt unavailable");
+    if (!screen_idle_start(phone)) ESP_LOGW(TAG, "The screen stays on");
     ESP_LOGI(TAG, "1.85B round desktop ready: 360x360, 2x2 icons/page, %u/%u APPs", installed,
              unsigned(sizeof(apps) / sizeof(apps[0])));
     return installed > 0;

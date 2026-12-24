@@ -85,6 +85,13 @@ esp_err_t bsp_display_brightness_set(int brightness_percent);
 int bsp_display_brightness_get(void);
 
 /**
+ * @brief Hold the backlight at or below a limit, without changing the desired brightness
+ *
+ * @param[in] limit_percent 100 for no limit, 0 for a dark screen
+ */
+esp_err_t bsp_display_brightness_limit(int limit_percent);
+
+/**
  * @brief Draw the active LVGL screen, wait for SPI DMA, then release backlight
  *
  * Call after creating the desktop. Uses the desired brightness, including any

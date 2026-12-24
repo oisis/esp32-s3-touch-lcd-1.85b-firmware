@@ -288,6 +288,13 @@ several). The script needs `python3` and does not restart the board. The details
 view then shows **USB** as the time source. Once SNTP has set the clock, the
 board ignores the time from the computer.
 
+## Screen
+
+After 30 seconds without use the screen dims to 10 %, and after 60 seconds it
+goes dark. A touch or BOOT turns it back on; that first touch or press does
+nothing else. Music, the Remote connection, Wi-Fi and the clock keep running.
+The screen stays on while a video plays, and in Gravity and Display Test.
+
 ## Battery
 
 Connect the battery before USB. Readings without a battery, or after connecting

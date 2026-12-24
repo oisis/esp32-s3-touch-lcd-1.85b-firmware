@@ -310,6 +310,11 @@ static void prompt_tick(lv_timer_t *timer)
     }
 }
 
+bool usb_disk_prompt_shown(void)
+{
+    return s_offer != NULL;
+}
+
 bool usb_disk_prompt_start(void)
 {
     usb_disk_prompt_init(&s_prompt, esp_reset_reason() == ESP_RST_POWERON, lv_tick_get());

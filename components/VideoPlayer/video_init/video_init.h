@@ -23,6 +23,7 @@ void init_video_ui_screen(lv_obj_t *parent,generic_file_list_t *file_list);
 
 esp_err_t video_player_play_path(const char *path);
 void video_player_stop(void);
+bool video_player_is_playing(void);
 bool video_player_shutdown(void);
 
 #ifdef __cplusplus

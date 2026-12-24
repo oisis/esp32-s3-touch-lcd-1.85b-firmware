@@ -24,6 +24,9 @@ lv_display_t *bsp_display_get(void);
 esp_lcd_touch_handle_t bsp_touch_get_handle(void);
 esp_err_t bsp_user_button_init(void);
 uint32_t bsp_user_button_get_press_count(void);
+/* While the screen is dimmed or dark, a press counts here instead, so APPs do not react to it. */
+void bsp_user_button_wake_only(bool enable);
+uint32_t bsp_user_button_get_wake_count(void);
 
 typedef enum {
     BSP_BUTTON_ID_BOOT,

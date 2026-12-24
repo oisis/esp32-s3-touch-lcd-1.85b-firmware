@@ -31,6 +31,7 @@ run time_line components/network_service
 run ui_text components/app_support
 run regions components/network_service
 run wallpaper_rules components/app_support
+run screen_idle_rules components/app_support
 run usb_disk_rules components/usb_disk
 run ams_parse components/Remote
 
