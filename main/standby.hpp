@@ -1,4 +1,4 @@
-// Dimming, standby with its eyes, and what the BOOT button does; the rules are in standby_rules.h.
+// Standby with its eyes, and what the BOOT button does; the rules are in standby_rules.h.
 #pragma once
 #include "esp_brookesia.hpp"
 

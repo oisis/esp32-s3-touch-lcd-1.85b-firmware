@@ -6,6 +6,7 @@
 #include "battery_service.hpp"
 #include "DisplayTest.hpp"
 #include "Assistant.hpp"
+#include "Settings.hpp"
 #include "chipmunk2d_game.hpp"
 #include "bsp/esp-bsp.h"
 #include "esp_log.h"
@@ -91,9 +92,7 @@ void draw_eyes(int openness)
 void animate_eyes(uint32_t now)
 {
     if (!eyes_cover) return;
-    const eyes_phase_t phase = shown == STANDBY_CLOSING ? EYES_CLOSING
-                             : shown == STANDBY_OPENING ? EYES_OPENING : EYES_LOOKING;
-    draw_eyes(eyes_openness(phase, now - rules.phase_ms));
+    draw_eyes(eyes_openness(shown == STANDBY_CLOSING ? EYES_CLOSING : EYES_LOOKING, now - rules.phase_ms));
 }
 
 void show_eyes(bool show)
@@ -124,6 +123,8 @@ bool held()
     const auto *assistant = Assistant::requestInstance();
     if (assistant && assistant->listening()) return true;
     if (app_in_front() == static_cast<esp_brookesia::systems::base::App *>(DisplayTest::requestInstance())) return true;
+    const auto *settings = Settings::requestInstance();
+    if (settings && app_in_front() == static_cast<const esp_brookesia::systems::base::App *>(settings) && settings->loginCodeShown()) return true;
     return gravity_in_front();
 }
 
@@ -131,6 +132,7 @@ void begin_standby()
 {
     if (in_standby) return;
     in_standby = true;
+    ESP_LOGI(TAG, "Standby");
     tailscale_service_set_standby(true);
     video_player_stop();
     if (auto *assistant = Assistant::requestInstance()) assistant->stopPlayback();
@@ -148,6 +150,7 @@ void end_standby()
 {
     if (!in_standby) return;
     in_standby = false;
+    ESP_LOGI(TAG, "In use again");
     tailscale_service_set_standby(false);
     if (bsp_get_init_status()->imu == ESP_OK && bsp_imu_wake_on_motion(false) != ESP_OK)
         ESP_LOGW(TAG, "The motion sensor stays in wake on motion");
@@ -195,17 +198,17 @@ void apply()
     const standby_state_t from = shown;
     if (from == rules.state) return;
     shown = rules.state;
-    // A finger resting since before the dimming must not end as a click on a control.
+    // A finger resting since before the eyes must not end as a click on a control.
     if (from == STANDBY_ACTIVE && rules.touching && touch) lv_indev_wait_release(touch);
     if (shown == STANDBY_DARK) {
         enter_dark();
         return;
     }
     if (from == STANDBY_DARK) leave_dark();
-    if (shown == STANDBY_ACTIVE || shown == STANDBY_DIM) {
+    if (shown == STANDBY_ACTIVE) {
         show_eyes(false);
         end_standby();
-    } else if (shown == STANDBY_CLOSING || shown == STANDBY_OPENING) {
+    } else {
         // The video draws past LVGL, so it stops before the eyes come.
         if (shown == STANDBY_CLOSING) video_player_stop();
         eyes_drawn = -1;
@@ -217,7 +220,6 @@ void apply()
         if (bsp_display_sleep(false) != ESP_OK) ESP_LOGW(TAG, "The panel does not wake");
         standby_shown(&rules, now_ms());
     }
-    bsp_display_brightness_limit(standby_limit(shown));
 }
 
 // The LVGL task stops when this timer run is over; a wake-up or the timer starts it again.
@@ -279,7 +281,7 @@ void tick(lv_timer_t *)
     const standby_action_t action = standby_update(&rules, now, !touch || held(), BootPress::claimed());
     apply();
     act(action);
-    if (shown == STANDBY_CLOSING || shown == STANDBY_OPENING || shown == STANDBY_LOOKING) animate_eyes(now_ms());
+    if (shown == STANDBY_CLOSING || shown == STANDBY_LOOKING) animate_eyes(now_ms());
     if (shown != STANDBY_DARK) return;
     power_allow_light_sleep(on_battery());
     if (awake && now - awake_since < AWAKE_MS) return;

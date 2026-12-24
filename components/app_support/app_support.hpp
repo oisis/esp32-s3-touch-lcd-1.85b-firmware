@@ -2,6 +2,7 @@
 #pragma once
 #include "lvgl.h"
 #include "ui_fonts.h"
+#include "ui_theme.h"
 #include "bsp/esp-bsp.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -12,8 +13,9 @@
 #include <cstring>
 
 namespace app_ui {
-constexpr uint32_t BG=0xf3f6fb, INK=0x1d2b42, MUTED=0x78859a, BLUE=0x376df6;
-inline lv_obj_t *box(lv_obj_t *parent,int x,int y,int w,int h,uint32_t color=0xffffff,int radius=8) {
+constexpr ThemeColor BG=ui_theme::BACKGROUND, INK=ui_theme::INK, MUTED=ui_theme::MUTED, BLUE=ui_theme::ACCENT;
+constexpr ThemeColor PANEL=ui_theme::PANEL, PANEL_PRESSED=ui_theme::PANEL_PRESSED, TRACK=ui_theme::TRACK;
+inline lv_obj_t *box(lv_obj_t *parent,int x,int y,int w,int h,uint32_t color=PANEL,int radius=8) {
     auto *o=lv_obj_create(parent); lv_obj_remove_style_all(o);
     lv_obj_set_pos(o,x,y); lv_obj_set_size(o,w,h);
     lv_obj_set_style_bg_color(o,lv_color_hex(color),0); lv_obj_set_style_bg_opa(o,LV_OPA_COVER,0);
@@ -26,8 +28,8 @@ inline lv_obj_t *label(lv_obj_t *p,const char *s,int x,int y,int w=296,const lv_
 }
 inline void text(lv_obj_t *o,const char *s) { if(o && std::strcmp(lv_label_get_text(o),s)) lv_label_set_text(o,s); }
 inline lv_obj_t *button(lv_obj_t *p,const char *s,int x,int y,int w,int h,int action,lv_event_cb_t cb,void *ctx,bool primary=false) {
-    auto *o=box(p,x,y,w,h,primary?BLUE:0xffffff,8); lv_obj_add_flag(o,LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_bg_color(o,lv_color_hex(primary?0x244eb5:0xe5ecf8),LV_STATE_PRESSED);
+    auto *o=box(p,x,y,w,h,primary?BLUE:PANEL,8); lv_obj_add_flag(o,LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(o,lv_color_hex(primary?ui_theme::ACCENT_PRESSED:PANEL_PRESSED),LV_STATE_PRESSED);
     lv_obj_set_style_opa(o,LV_OPA_40,LV_STATE_DISABLED);
     lv_obj_set_user_data(o,reinterpret_cast<void *>(static_cast<intptr_t>(action)));
     lv_obj_add_event_cb(o,cb,LV_EVENT_CLICKED,ctx);

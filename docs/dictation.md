@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md)
 
-> New in version 1.2.0. It has not been tested on a board yet.
+> New in version 1.2.0. The recording has not been tested on a board yet.
 
 <img src="images/dictation.png" width="180" alt="Dictation"> <img src="images/dictation-done.png" width="180" alt="Finished recording">
 

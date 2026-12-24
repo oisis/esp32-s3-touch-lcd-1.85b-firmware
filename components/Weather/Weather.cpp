@@ -2,6 +2,7 @@
 #include "Weather.hpp"
 #include "app_support.hpp"
 #include "ui_text.h"
+#include "drum_scroll.h"
 #include "assets/weather_icons.h"
 #include <cstdio>
 #include <cstring>
@@ -9,8 +10,8 @@
 LV_IMAGE_DECLARE(img_app_weather);
 using namespace app_ui;
 namespace {
-constexpr uint32_t PAPER = 0xf6faf8, TEXT = 0x20362e, SECONDARY = 0x6a7e74;
-constexpr uint32_t ACCENT = 0x16765b, RULE = 0xe0eae4, WARNING = 0xa9701e, PRESSED = 0xe1eee7;
+constexpr ThemeColor PAPER{0xf6faf8, 0x101b17}, CARD{0xffffff, 0x1c2b25}, TEXT{0x20362e, 0xe6f1ec}, SECONDARY{0x6a7e74, 0x95aaa0};
+constexpr ThemeColor ACCENT{0x16765b, 0x4cc39c}, RULE{0xe0eae4, 0x31443c}, WARNING{0xa9701e, 0xe0a552}, PRESSED{0xe1eee7, 0x294037};
 enum Action { BACK, REFRESH, CHOOSE_CITY };
 constexpr int CITY_NAME_W = 196;
 constexpr int LIST_X = 48, LIST_Y = 82, LIST_WIDTH = 264, LIST_HEIGHT = 220, ROW_H = 54, ROW_GAP = 6;
@@ -60,7 +61,7 @@ bool Weather::run() {
     lv_obj_set_ext_click_area(condition_,8);
     lv_obj_set_user_data(condition_,reinterpret_cast<void *>(static_cast<intptr_t>(CHOOSE_CITY)));
     lv_obj_add_event_cb(condition_,event,LV_EVENT_CLICKED,this);
-    auto *details=box(root_,66,234,228,60,0xffffff,10);
+    auto *details=box(root_,66,234,228,60,CARD,10);
     box(details,112,8,1,44,RULE,0);
     label(details,tr(TXT_WEATHER_HUMIDITY),12,8,96,&ui_font_12,SECONDARY);
     label(details,tr(TXT_WEATHER_WIND),126,8,96,&ui_font_12,SECONDARY);
@@ -193,17 +194,18 @@ void Weather::refresh_results() {
     if(!found_.count) { text(note_,tr(TXT_WEATHER_NOT_FOUND)); return; }
     lv_obj_add_flag(note_,LV_OBJ_FLAG_HIDDEN);
     for(int i=0;i<found_.count;++i) add_place(i);
+    drum_scroll_attach(list_);
 }
 void Weather::add_place(int index) {
     const weather_place_t &place=found_.places[index];
-    auto *row=box(list_,0,index*(ROW_H+ROW_GAP),LIST_WIDTH,ROW_H,0xffffff,10);
+    auto *row=box(list_,0,index*(ROW_H+ROW_GAP),LIST_WIDTH,ROW_H,CARD,10);
     lv_obj_add_flag(row,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_bg_color(row,lv_color_hex(PRESSED),LV_STATE_PRESSED);
     lv_obj_set_user_data(row,reinterpret_cast<void *>(static_cast<intptr_t>(index)));
     lv_obj_add_event_cb(row,pick,LV_EVENT_CLICKED,this);
-    auto *name=label(row,place.name,12,place.area[0]?7:16,LIST_WIDTH-24,&ui_font_18,TEXT);
+    auto *name=label(row,place.name,12,place.area[0]?6:16,LIST_WIDTH-24,&ui_font_20,TEXT);
     lv_obj_set_style_text_align(name,LV_TEXT_ALIGN_CENTER,0); single_line(name);
-    auto *area=label(row,place.area,12,32,LIST_WIDTH-24,&ui_font_12,SECONDARY);
+    auto *area=label(row,place.area,12,31,LIST_WIDTH-24,&ui_font_14,SECONDARY);
     lv_obj_set_style_text_align(area,LV_TEXT_ALIGN_CENTER,0); single_line(area);
 }
 void Weather::pick(lv_event_t *e) {

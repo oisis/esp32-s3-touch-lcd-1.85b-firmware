@@ -14,7 +14,9 @@ extern "C" {
 #define EYES_OPENING_MS 700
 #define EYES_CLOSING_MS 700
 
-typedef enum { EYES_OPENING, EYES_CLOSING, EYES_LOOKING } eyes_phase_t;
+#define EYES_BLINK_MS 5000 /* from the start of the opening to the first blink, and between blinks */
+
+typedef enum { EYES_LOOKING, EYES_CLOSING } eyes_phase_t; /* looking begins with the opening */
 
 /* Fills the whole strip of EYES_W x EYES_H host-endian RGB565 pixels. The openness runs from
  * 0 (closed, all black) to 1000 (open). Not reentrant. */

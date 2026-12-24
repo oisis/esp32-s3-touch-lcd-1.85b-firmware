@@ -2,7 +2,8 @@
 
 [Back to the README](../README.md)
 
-> New in version 1.2.0. It has not been tested on a board yet.
+> New in version 1.2.0. On a board we checked the eyes and the way into standby, but not yet the
+> BOOT button, waking by movement or how long the battery lasts.
 
 <img src="images/standby.gif" width="180" alt="Eyes closing and opening">
 
@@ -12,18 +13,21 @@
 | Double press | Opens [dictation](dictation.md). |
 | Hold for 5 seconds | Switches the board off. A press of BOOT starts it again. |
 
-After 30 seconds without use the screen dims to 10 %. After 60 seconds, or after a short
-press of BOOT, a pair of eyes closes and the board goes into standby with the screen off.
+After 15 seconds without use a pair of eyes opens on the screen and blinks every 5 seconds.
+After 60 seconds the eyes close and stay closed, and the board goes into standby with the
+screen off. Touch the screen or press BOOT while the eyes are open and the view you left comes
+back; that first touch or press does nothing else. To skip the wait, press BOOT while a view is
+shown: the eyes close at once.
 
-When you move the board in standby, the eyes open and blink. Touch the screen and
-the view you left comes back; that first touch does nothing else. If nobody touches the
-screen for 10 seconds, the eyes close again. After that the board has to lie still for
+When you move the board in standby, the eyes open too. If nobody touches the
+screen for 10 seconds, they close again. After that the board has to lie still for
 10 seconds before a movement opens them, so that it does not wake all the time in a pocket.
 
 Music, the Remote connection, Wi-Fi and the clock keep running in standby.
 [Tailscale](tailscale.md) disconnects and comes back when you use the board again. A video stops
 and Gravity is paused. While a video plays, while you dictate, and in Gravity and Display Test, the
-board does not dim or go into standby by itself.
+board shows no eyes and does not go into standby by itself. The same goes for the page with the
+Tailscale login code.
 
 Switching off closes the apps and unmounts the SD card first. The board then sleeps,
 but it is not cut off from the battery.

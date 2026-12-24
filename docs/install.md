@@ -9,8 +9,8 @@
 - **Check the battery.** The firmware writes the profile of the supplied 3.7 V,
   500 mAh battery to the BQ27220 gauge, as the factory application does. With a
   different battery the charge level is wrong.
-- **There is no warranty.** You flash the board at your own risk. Versions up to
-  1.1.0 have been tested on one board; what is new in 1.2.0 has not.
+- **There is no warranty.** You flash the board at your own risk. The firmware
+  has been tested on one board. The [README](../README.md) says what is still untested in 1.2.0.
 
 ## Choose a way
 
@@ -77,8 +77,8 @@ BOOT while you connect the cable.
 ## First steps
 
 The desktop shows four icons per page; swipe left or right to change pages. Multimedia,
-Games and Diagnostics are groups: tap one to see its apps, and the button in the upper left corner to
-go back. In most other apps the same button takes you back to the desktop.
+Games and Diagnostics are groups: tap one, turn the list with your finger and tap an app. The
+button in the upper left corner goes back. In most other apps the same button takes you back to the desktop.
 
 ## Update and keep the settings
 

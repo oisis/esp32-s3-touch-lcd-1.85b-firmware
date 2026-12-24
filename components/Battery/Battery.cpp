@@ -42,7 +42,7 @@ bool Battery::run()
     bar_ = lv_bar_create(overview_);
     lv_obj_set_pos(bar_, 14, 100); lv_obj_set_size(bar_, 220, 12);
     lv_bar_set_range(bar_, 0, 100);
-    lv_obj_set_style_bg_color(bar_, lv_color_hex(0xe5ecf8), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(bar_, lv_color_hex(TRACK), LV_PART_MAIN);
     lv_obj_set_style_bg_color(bar_, lv_color_hex(0x28a878), LV_PART_INDICATOR);
     label(overview_, tr(TXT_BAT_VOLTAGE), 14, 128, 100, &ui_font_12, MUTED);
     label(overview_, tr(TXT_BAT_CURRENT), 130, 128, 104, &ui_font_12, MUTED);

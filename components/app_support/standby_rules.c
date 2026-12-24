@@ -14,9 +14,9 @@ void standby_used(standby_t *standby, uint32_t now_ms)
     standby->pending_sleep = false;
 }
 
-static void start_closing(standby_t *standby, uint32_t now_ms)
+static void start(standby_t *standby, standby_state_t state, uint32_t now_ms)
 {
-    standby->state = STANDBY_CLOSING;
+    standby->state = state;
     standby->phase_ms = now_ms;
 }
 
@@ -25,8 +25,8 @@ static void end_double_press_time(standby_t *standby, uint32_t now_ms, bool clai
 {
     if (!standby->pending || now_ms - standby->pending_ms < STANDBY_DOUBLE_MS) return;
     standby->pending = false;
-    const bool on = standby->state == STANDBY_ACTIVE || standby->state == STANDBY_DIM;
-    if (standby->pending_sleep && !claimed && on) start_closing(standby, now_ms);
+    if (standby->pending_sleep && !claimed && standby->state == STANDBY_ACTIVE)
+        start(standby, STANDBY_CLOSING, now_ms);
 }
 
 standby_action_t standby_update(standby_t *standby, uint32_t now_ms, bool held, bool claimed)
@@ -36,30 +36,19 @@ standby_action_t standby_update(standby_t *standby, uint32_t now_ms, bool held, 
         return STANDBY_POWER_OFF;
     }
     end_double_press_time(standby, now_ms, claimed);
-    switch (standby->state) {
-    case STANDBY_ACTIVE:
-    case STANDBY_DIM: {
+    const bool looking = standby->state == STANDBY_LOOKING;
+    if (looking && standby->from_motion) {
+        if (now_ms - standby->phase_ms >= STANDBY_LOOK_MS) start(standby, STANDBY_CLOSING, now_ms);
+    } else if (looking || standby->state == STANDBY_ACTIVE) {
+        const uint32_t unused_ms = now_ms - standby->used_ms;
         if (held) {
             standby->state = STANDBY_ACTIVE;
             standby->used_ms = now_ms;
-            break;
+        } else if (unused_ms >= STANDBY_AFTER_MS) {
+            start(standby, STANDBY_CLOSING, now_ms);
+        } else if (!looking && standby->eyes && unused_ms >= STANDBY_EYES_MS) {
+            start(standby, STANDBY_LOOKING, now_ms);
         }
-        const uint32_t unused_ms = now_ms - standby->used_ms;
-        if (unused_ms >= STANDBY_AFTER_MS) start_closing(standby, now_ms);
-        else if (unused_ms >= STANDBY_DIM_MS) standby->state = STANDBY_DIM;
-        break;
-    }
-    case STANDBY_OPENING:
-        if (now_ms - standby->phase_ms >= EYES_OPENING_MS) {
-            standby->state = STANDBY_LOOKING;
-            standby->phase_ms = now_ms;
-        }
-        break;
-    case STANDBY_LOOKING:
-        if (now_ms - standby->phase_ms >= STANDBY_LOOK_MS) start_closing(standby, now_ms);
-        break;
-    default:
-        break;
     }
     const uint32_t closing_ms = standby->eyes ? EYES_CLOSING_MS : 0;
     if (standby->state == STANDBY_CLOSING && now_ms - standby->phase_ms >= closing_ms) {
@@ -136,22 +125,12 @@ void standby_motion(standby_t *standby, uint32_t now_ms)
     standby->motion_ms = now_ms;
     if (standby->state != STANDBY_DARK || !standby->eyes || !quiet) return;
     standby->from_motion = true;
-    standby->state = STANDBY_OPENING;
-    standby->phase_ms = now_ms;
+    start(standby, STANDBY_LOOKING, now_ms);
 }
 
 void standby_shown(standby_t *standby, uint32_t now_ms)
 {
-    if (standby->state == STANDBY_OPENING) standby->phase_ms = now_ms;
+    if (standby->state == STANDBY_LOOKING) standby->phase_ms = now_ms;
     /* No touch could be read while the panel woke. */
     if (standby->touch_woke) standby->touch_woke_ms = now_ms;
-}
-
-int standby_limit(standby_state_t state)
-{
-    switch (state) {
-    case STANDBY_DARK: return 0;
-    case STANDBY_DIM: return STANDBY_DIM_PERCENT;
-    default: return 100;
-    }
 }

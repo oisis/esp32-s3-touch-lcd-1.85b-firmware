@@ -24,9 +24,6 @@
 
 #define WHITE565 0xF7DF     /* 0xF4F8FF */
 
-#define BLINK_FIRST_MS 2500
-#define BLINK_PERIOD_MS 4000
-#define BLINK_JITTER_MS 1500
 #define BLINK_DOWN_MS 140
 #define BLINK_UP_MS 210
 
@@ -181,25 +178,15 @@ static int eased(uint32_t elapsed_ms, uint32_t length_ms)
     return (int)(t * t * (3.0f - 2.0f * t) * 1000.0f + 0.5f);
 }
 
-/* One blink per period, at a place in it that looks random but follows from the period's number. */
 static int looking(uint32_t elapsed_ms)
 {
-    if (elapsed_ms < BLINK_FIRST_MS) return 1000;
-    const uint32_t since_ms = elapsed_ms - BLINK_FIRST_MS;
-    const uint32_t period = since_ms / BLINK_PERIOD_MS;
-    const uint32_t start_ms = ((period * 2654435761u) >> 16) % BLINK_JITTER_MS;
-    const uint32_t in_period_ms = since_ms % BLINK_PERIOD_MS;
-    if (in_period_ms < start_ms) return 1000;
-    const uint32_t blink_ms = in_period_ms - start_ms;
+    if (elapsed_ms < EYES_BLINK_MS) return eased(elapsed_ms, EYES_OPENING_MS);
+    const uint32_t blink_ms = elapsed_ms % EYES_BLINK_MS;
     if (blink_ms < BLINK_DOWN_MS) return 1000 - eased(blink_ms, BLINK_DOWN_MS);
     return eased(blink_ms - BLINK_DOWN_MS, BLINK_UP_MS);
 }
 
 int eyes_openness(eyes_phase_t phase, uint32_t elapsed_ms)
 {
-    switch (phase) {
-    case EYES_OPENING: return eased(elapsed_ms, EYES_OPENING_MS);
-    case EYES_CLOSING: return 1000 - eased(elapsed_ms, EYES_CLOSING_MS);
-    default: return looking(elapsed_ms);
-    }
+    return phase == EYES_CLOSING ? 1000 - eased(elapsed_ms, EYES_CLOSING_MS) : looking(elapsed_ms);
 }

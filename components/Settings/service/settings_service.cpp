@@ -1,6 +1,8 @@
 // Modified from the Waveshare factory application; see NOTICE.
 #include "bsp_board_extra.h"
 #include "settings_service.h"
+#include "esp_log.h"
+#include "ui_theme.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -36,6 +38,8 @@ esp_err_t save_controls(int brightness, int volume)
     return ret;
 }
 
+constexpr char TAG[] = "settings";
+
 esp_err_t save_value(const char *key, uint8_t value)
 {
     nvs_handle_t nvs;
@@ -47,11 +51,14 @@ esp_err_t save_value(const char *key, uint8_t value)
     return ret;
 }
 
-// The language and the time zone are only read at boot, so a new choice needs a restart.
+// The language, the time zone and the theme are only read at boot, so a new choice needs a restart.
 void save_and_restart(const char *key, uint8_t value)
 {
     const esp_err_t ret = save_value(key, value);
-    if (ret == ESP_OK) esp_restart();
+    if (ret == ESP_OK) {
+        ESP_LOGI(TAG, "New %s saved, restarting", key);
+        esp_restart();
+    }
     portENTER_CRITICAL(&mutex);
     state.save_error = ret;
     state.restart_pending = false;
@@ -141,6 +148,7 @@ bool settings_service_start()
         if (nvs_get_u8(nvs, "language", &value) == ESP_OK && value < UI_LANG_COUNT) {
             ui_lang_set(static_cast<ui_lang_t>(value));
         }
+        if (nvs_get_u8(nvs, "dark", &value) == ESP_OK) ui_theme_set_dark(value == 1);
         if (nvs_get_u8(nvs, "region", &value) == ESP_OK) region_select(value);
         nvs_close(nvs);
     }
@@ -149,7 +157,9 @@ bool settings_service_start()
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
     esp_flash_get_size(nullptr, &flash);
     std::snprintf(state.mac, sizeof(state.mac), "%02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-    std::snprintf(state.firmware, sizeof(state.firmware), "%s", esp_app_get_description()->version);
+    // scripts/build.sh adds the commit after a plus sign.
+    const char *version = esp_app_get_description()->version;
+    std::snprintf(state.firmware, sizeof(state.firmware), "%.*s", int(std::strcspn(version, "+")), version);
     std::snprintf(state.sdk, sizeof(state.sdk), "%s", esp_get_idf_version());
     state.flash_mb = flash / (1024 * 1024);
     state.psram_mb = esp_psram_get_size() / (1024 * 1024);
@@ -214,3 +224,5 @@ bool settings_service_format_sd() { return request_sd(true); }
 void settings_service_set_language(ui_lang_t lang) { request_restart("language", lang); }
 
 void settings_service_set_region(uint8_t id) { request_restart("region", id); }
+
+void settings_service_set_dark_theme(bool dark) { request_restart("dark", dark); }

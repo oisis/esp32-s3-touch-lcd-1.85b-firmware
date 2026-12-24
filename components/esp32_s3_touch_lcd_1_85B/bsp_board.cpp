@@ -277,9 +277,10 @@ static constexpr uint8_t IMU_WOM_THRESHOLD_MG = 120;
 static constexpr uint8_t IMU_WOM_BLANKING = 21;
 static constexpr uint8_t IMU_ACCEL_2G_LOW_POWER_21HZ = QMI8658_ACCEL_ODR_LOWPOWER_21HZ;
 
+// At the low rate of wake on motion the sensor takes up to 26 ms (measured) to complete a command.
 static esp_err_t imu_wait_command_done(bool done)
 {
-    for (unsigned attempt = 0; attempt < 20; ++attempt) {
+    for (unsigned attempt = 0; attempt < 200; ++attempt) {
         uint8_t status = 0;
         ESP_RETURN_ON_ERROR(qmi8658_read_register(&imu, IMU_STATUSINT, &status, 1), TAG, "IMU status");
         if (((status & 0x80) != 0) == done) return ESP_OK;

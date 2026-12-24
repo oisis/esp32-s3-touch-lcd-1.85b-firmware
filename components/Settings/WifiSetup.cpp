@@ -8,8 +8,8 @@ using namespace settings_ui;
 namespace {
 /* NETWORK_ROW is last: the row index is added to it. */
 enum Action { SCAN_AGAIN = 1, OTHER_NETWORK, OPEN_CURRENT, ASK_FORGET, FORGET, KEEP, JOIN_OPEN, LEAVE, RETRY, NETWORK_ROW };
-constexpr int ROW_H = 48, BUTTON_H = 44;
-const lv_font_t *const SSID_FONT = &ui_font_cjk_16;
+constexpr int ROW_H = 54, BUTTON_H = 44;
+const lv_font_t *const SSID_FONT = ui_font_names();
 
 void wipe(void *secret, size_t length)
 {
@@ -76,21 +76,21 @@ void signal_bars(lv_obj_t *parent, int x, int rssi)
     const int level = rssi >= -55 ? 4 : rssi >= -67 ? 3 : rssi >= -75 ? 2 : 1;
     for (int i = 0; i < 4; ++i) {
         const int height = 5 + i * 3;
-        auto *bar = box(parent, x + i * 5, 31 - height, 3, height);
+        auto *bar = box(parent, x + i * 5, 34 - height, 3, height);
         lv_obj_set_style_radius(bar, 1, 0);
-        lv_obj_set_style_bg_color(bar, lv_color_hex(i < level ? INK : 0xd5dbe7), 0);
+        lv_obj_set_style_bg_color(bar, lv_color_hex(i < level ? INK : TRACK), 0);
     }
 }
 
 /* Montserrat has no lock symbol: a ring for the shackle, a block over its lower half. */
 void lock_icon(lv_obj_t *parent, int x)
 {
-    auto *shackle = box(parent, x + 1, 15, 8, 12);
+    auto *shackle = box(parent, x + 1, 18, 8, 12);
     lv_obj_set_style_bg_opa(shackle, LV_OPA_TRANSP, 0);
     lv_obj_set_style_radius(shackle, 4, 0);
     lv_obj_set_style_border_width(shackle, 2, 0);
     lv_obj_set_style_border_color(shackle, lv_color_hex(MUTED), 0);
-    auto *block = box(parent, x, 22, 10, 9);
+    auto *block = box(parent, x, 25, 10, 9);
     lv_obj_set_style_radius(block, 2, 0);
     lv_obj_set_style_bg_color(block, lv_color_hex(MUTED), 0);
 }
@@ -177,9 +177,9 @@ void WifiSetup::build_list()
     lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, 0);
     lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(list, 6, 0);
-    centered_label(list, tr(TXT_WIFI_BAND_HINT), &ui_font_12, MUTED);
+    centered_label(list, tr(TXT_WIFI_BAND_HINT), &ui_font_14, MUTED);
     if (current_[0]) add_current_row(list, network_state(wifi, current_));
-    status_ = centered_label(list, "", &ui_font_14, MUTED);
+    status_ = centered_label(list, "", &ui_font_16, MUTED);
     for (unsigned i = 0; i < scan_.count; ++i) {
         if (std::strcmp(scan_.networks[i].ssid, current_)) add_network_row(list, i);
     }
@@ -197,19 +197,19 @@ void WifiSetup::add_current_row(lv_obj_t *list, ui_text_id_t state)
     auto *row = button(list, nullptr, 0, 0, CONTENT_W, ROW_H, OPEN_CURRENT, event, this);
     lv_obj_set_style_border_width(row, 2, 0);
     lv_obj_set_style_border_color(row, lv_color_hex(ACCENT), 0);
-    ssid_label(row, current_, 4, 220);
-    state_ = label(row, tr(state), 12, 27, 220, &ui_font_12, ACCENT);
+    ssid_label(row, current_, 5, 220);
+    state_ = label(row, tr(state), 12, 31, 220, &ui_font_14, ACCENT);
 }
 
 void WifiSetup::add_network_row(lv_obj_t *list, unsigned index)
 {
     const wifi_network_t &network = scan_.networks[index];
     auto *row = button(list, nullptr, 0, 0, CONTENT_W, ROW_H, NETWORK_ROW + index, event, this);
-    ssid_label(row, network.ssid, network.supported ? 14 : 4, 166, network.supported ? INK : MUTED);
+    ssid_label(row, network.ssid, network.supported ? 16 : 5, 166, network.supported ? INK : MUTED);
     if (!network.open) lock_icon(row, 188);
     signal_bars(row, 214, network.rssi);
     if (!network.supported) {
-        label(row, tr(TXT_WIFI_NOT_SUPPORTED), 12, 27, 166, &ui_font_12, MUTED);
+        label(row, tr(TXT_WIFI_NOT_SUPPORTED), 12, 31, 166, &ui_font_14, MUTED);
         lv_obj_remove_flag(row, LV_OBJ_FLAG_CLICKABLE);
     }
 }

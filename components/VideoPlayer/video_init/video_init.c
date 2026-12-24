@@ -2,6 +2,8 @@
 #include "video_init.h"
 #include "ui_fonts.h"
 #include "ui_text.h"
+#include "ui_theme.h"
+#include "drum_scroll.h"
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -403,29 +405,44 @@ bool video_player_shutdown(void) {
 void init_video_ui_screen(lv_obj_t *parent,generic_file_list_t *files) {
     lv_obj_t *root=lv_obj_create(parent);
     lv_obj_remove_style_all(root); lv_obj_set_size(root,360,360);
-    lv_obj_set_style_bg_color(root,lv_color_hex(0xf3f6fb),0);
+    lv_obj_set_style_bg_color(root,lv_color_hex(ui_theme_dark()?0x0f1524:0xf3f6fb),0);
     lv_obj_set_style_bg_opa(root,LV_OPA_COVER,0);
     lv_obj_remove_flag(root,LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t *title=lv_label_create(root);
     lv_label_set_text(title,tr(TXT_VIDEO_TITLE)); lv_obj_set_pos(title,128,46);
     lv_obj_set_style_text_font(title,&ui_font_20,0);
-    lv_obj_set_style_text_color(title,lv_color_hex(0x1d2b42),0);
+    lv_obj_set_style_text_color(title,lv_color_hex(ui_theme_dark()?0xe8edf7:0x1d2b42),0);
     list1=lv_list_create(root); lv_obj_set_pos(list1,56,88); lv_obj_set_size(list1,248,202);
     lv_obj_set_style_border_width(list1,0,0);
+    if(ui_theme_dark()) lv_obj_set_style_bg_color(list1,lv_color_hex(0x1d2638),0);
     lv_obj_set_scroll_dir(list1,LV_DIR_VER);
     for(int i=0;i<files->count;++i) {
         // The button shows the file name; select_video() adds the folder again.
         lv_obj_t *item=lv_list_add_button(list1,LV_SYMBOL_VIDEO,files->list[i]+sizeof(VIDEO_FOLDER));
-        lv_obj_set_style_text_font(item,&ui_font_14,0);
+        lv_obj_set_style_text_font(item,&ui_font_20,0);
+        // A running text would redraw the drum all the time.
+        lv_obj_t *name=lv_obj_get_child(item,1);
+        lv_label_set_long_mode(name,LV_LABEL_LONG_DOT);
+        lv_obj_set_height(name,lv_font_get_line_height(&ui_font_20));
+        if(ui_theme_dark()) {
+            lv_obj_set_style_bg_color(item,lv_color_hex(0x1d2638),0);
+            lv_obj_set_style_text_color(item,lv_color_hex(0xe8edf7),0);
+            lv_obj_set_style_border_color(item,lv_color_hex(0x33405a),0);
+        }
         lv_obj_add_event_cb(item,select_video,LV_EVENT_CLICKED,NULL);
     }
     if(!files->count) {
         lv_obj_t *hint=lv_list_add_text(list1,tr(TXT_VIDEO_EMPTY));
-        lv_obj_set_style_text_font(hint,&ui_font_14,0);
+        lv_obj_set_style_text_font(hint,&ui_font_18,0);
+        if(ui_theme_dark()) {
+            lv_obj_set_style_bg_color(hint,lv_color_hex(0x1d2638),0);
+            lv_obj_set_style_text_color(hint,lv_color_hex(0xe8edf7),0);
+        }
     }
+    drum_scroll_attach(list1);
     lv_obj_t *hint=lv_label_create(root); lv_label_set_text(hint,tr(TXT_VIDEO_SWIPE));
-    lv_obj_set_style_text_font(hint,&ui_font_12,0);
-    lv_obj_set_style_text_color(hint,lv_color_hex(0x78859a),0);
+    lv_obj_set_style_text_font(hint,&ui_font_14,0);
+    lv_obj_set_style_text_color(hint,lv_color_hex(ui_theme_dark()?0x97a3b8:0x78859a),0);
     lv_obj_align(hint,LV_ALIGN_BOTTOM_MID,0,-30);
     video_paly_bg=lv_button_create(parent); lv_obj_remove_style_all(video_paly_bg);
     lv_obj_set_size(video_paly_bg,360,360);

@@ -38,47 +38,86 @@ static void test_times(uint32_t t)
     standby_t s;
     INIT(0);
     CHECK(STATE(0) == STANDBY_ACTIVE);
-    CHECK(STATE(29999) == STANDBY_ACTIVE);
-    CHECK(STATE(30000) == STANDBY_DIM);
-    CHECK(STATE(59999) == STANDBY_DIM);
+    CHECK(STATE(14999) == STANDBY_ACTIVE);
+    CHECK(STATE(15000) == STANDBY_LOOKING);
+    CHECK(STATE(59999) == STANDBY_LOOKING);
     CHECK(STATE(60000) == STANDBY_CLOSING);
     CHECK(STATE(60000 + EYES_CLOSING_MS - 1) == STANDBY_CLOSING);
     CHECK(STATE(60000 + EYES_CLOSING_MS) == STANDBY_DARK);
     /* Longer than the clock's range. */
     CHECK(STATE(0) == STANDBY_DARK);
-    CHECK(STATE(29999) == STANDBY_DARK);
+    CHECK(STATE(14999) == STANDBY_DARK);
     standby_used(&s, t + 70000);
-    CHECK(STATE(99999) == STANDBY_ACTIVE);
-    CHECK(STATE(100000) == STANDBY_DIM);
+    CHECK(STATE(84999) == STANDBY_ACTIVE);
+    CHECK(STATE(85000) == STANDBY_LOOKING);
     /* A late update closes the eyes first. */
     INIT(0);
     CHECK(STATE(200000) == STANDBY_CLOSING);
     CHECK(STATE(200000 + EYES_CLOSING_MS) == STANDBY_DARK);
-    /* Without eyes standby starts at once. */
+    /* Without eyes the view stays until standby. */
     standby_init(&s, t, false, false);
+    CHECK(STATE(59999) == STANDBY_ACTIVE);
     CHECK(STATE(60000) == STANDBY_DARK);
+}
+
+/* What the screen shows in the minute without use, seen every 33 ms as on the board: the eyes open
+ * at 15 s, blink every 5 s, and the last blink, at 60 s, does not open them again. */
+static void test_minute(uint32_t t)
+{
+    for (uint32_t offset = 0; offset < 33; ++offset) {
+        standby_t s;
+        INIT(0);
+        uint32_t blinks[20];
+        int count = 0, before = 0;
+        bool open = false;
+        for (uint32_t at = offset; at < 62000; at += 33) {
+            const standby_state_t state = STATE(at);
+            if (state == STANDBY_ACTIVE) continue;
+            const int now = state == STANDBY_DARK ? 0
+                          : eyes_openness(state == STANDBY_CLOSING ? EYES_CLOSING : EYES_LOOKING, t + at - s.phase_ms);
+            if (open && before == 1000 && now < 1000) {
+                CHECK(count < 20);
+                blinks[count++] = at;
+            }
+            if (now == 1000) open = true;
+            before = now;
+        }
+        CHECK(count == 9);
+        for (int i = 0; i < count; ++i) {
+            CHECK(blinks[i] >= 20000 + 5000u * i);
+            CHECK(blinks[i] <= 20000 + 5000u * i + 100);
+        }
+        CHECK(s.state == STANDBY_DARK);
+        CHECK(before == 0);
+    }
 }
 
 static void test_hold(uint32_t t)
 {
     standby_t s;
     INIT(0);
-    HOLD(29000);
+    HOLD(14000);
     CHECK(s.state == STANDBY_ACTIVE);
     HOLD(300000);
     CHECK(s.state == STANDBY_ACTIVE);
-    CHECK(STATE(329999) == STANDBY_ACTIVE);
-    CHECK(STATE(330000) == STANDBY_DIM);
-    HOLD(331000);
+    CHECK(STATE(314999) == STANDBY_ACTIVE);
+    CHECK(STATE(315000) == STANDBY_LOOKING);
+    HOLD(316000);
     CHECK(s.state == STANDBY_ACTIVE);
-    CHECK(STATE(391000) == STANDBY_CLOSING);
+    CHECK(STATE(376000) == STANDBY_CLOSING);
     /* A hold neither stops the closing nor wakes a dark screen. */
-    HOLD(391100);
+    HOLD(376100);
     CHECK(s.state == STANDBY_CLOSING);
-    HOLD(392000);
+    HOLD(377000);
     CHECK(s.state == STANDBY_DARK);
-    HOLD(393000);
+    HOLD(378000);
     CHECK(s.state == STANDBY_DARK);
+    /* Nor does it end a showing that a movement started. */
+    MOVE(390000);
+    HOLD(391000);
+    CHECK(s.state == STANDBY_LOOKING);
+    HOLD(390000 + STANDBY_LOOK_MS);
+    CHECK(s.state == STANDBY_CLOSING);
     /* The button does not care about holds. */
     INIT(0);
     DOWN(100);
@@ -92,20 +131,20 @@ static void test_touch(uint32_t t)
     standby_t s;
     INIT(0);
     CHECK(!RELEASE(100, 0, 0));
-    CHECK(!PRESS(20000, 10, 10));
-    CHECK(!PRESS(20015, 20, 10));
-    CHECK(!RELEASE(20030, 20, 10));
-    CHECK(STATE(50029) == STANDBY_ACTIVE);
-    CHECK(STATE(50030) == STANDBY_DIM);
+    CHECK(!PRESS(10000, 10, 10));
+    CHECK(!PRESS(10015, 20, 10));
+    CHECK(!RELEASE(10030, 20, 10));
+    CHECK(STATE(25029) == STANDBY_ACTIVE);
+    CHECK(STATE(25030) == STANDBY_LOOKING);
     /* Polls without a finger are not use. */
     CHECK(!RELEASE(60000, 20, 10));
-    CHECK(STATE(80030) == STANDBY_CLOSING);
+    CHECK(STATE(70030) == STANDBY_CLOSING);
 }
 
 static void test_wake(uint32_t t)
 {
-    const uint32_t when[] = {30000, 60000, 62000}; /* dimmed, closing, dark */
-    const standby_state_t at_wake[] = {STANDBY_DIM, STANDBY_CLOSING, STANDBY_DARK};
+    const uint32_t when[] = {15000, 60000, 62000}; /* eyes, closing, dark */
+    const standby_state_t at_wake[] = {STANDBY_LOOKING, STANDBY_CLOSING, STANDBY_DARK};
     for (int i = 0; i < 3; ++i) {
         standby_t s;
         INIT(0);
@@ -217,7 +256,7 @@ static void test_long_press(uint32_t t)
 /* A press on a screen that is not fully on only wakes it. */
 static void test_waking_press(uint32_t t)
 {
-    const uint32_t when[] = {30000, 60000, 62000}; /* dimmed, closing, dark */
+    const uint32_t when[] = {15000, 60000, 62000}; /* eyes, closing, dark */
     for (int i = 0; i < 3; ++i) {
         standby_t s;
         INIT(0);
@@ -283,10 +322,10 @@ static void test_claimed(uint32_t t)
     CHECK(CLAIMED(3000) == STANDBY_NOTHING);
     CHECK(s.state == STANDBY_ACTIVE);
     /* A waking press is not passed on. */
-    CLAIMED(31300);
-    CHECK(s.state == STANDBY_DIM);
-    standby_button(&s, t + 31400, true, true);
-    CHECK(standby_button(&s, t + 31500, false, true) == STANDBY_NOTHING);
+    CLAIMED(16300);
+    CHECK(s.state == STANDBY_LOOKING);
+    standby_button(&s, t + 16400, true, true);
+    CHECK(standby_button(&s, t + 16500, false, true) == STANDBY_NOTHING);
 }
 
 /* The press that woke the board from off, or one held during the start. */
@@ -295,12 +334,12 @@ static void test_press_from_before_start(uint32_t t)
     standby_t s;
     standby_init(&s, t, true, true);
     CHECK(DOWN(10) == STANDBY_NOTHING);
-    CHECK(UPDATE(20000) == STANDBY_NOTHING);
-    CHECK(UP(21000) == STANDBY_NOTHING);
-    CHECK(STATE(22000) == STANDBY_ACTIVE);
-    DOWN(23000);
-    UP(23100);
-    CHECK(STATE(23100 + STANDBY_DOUBLE_MS) == STANDBY_CLOSING);
+    CHECK(UPDATE(10000) == STANDBY_NOTHING);
+    CHECK(UP(11000) == STANDBY_NOTHING);
+    CHECK(STATE(12000) == STANDBY_ACTIVE);
+    DOWN(13000);
+    UP(13100);
+    CHECK(STATE(13100 + STANDBY_DOUBLE_MS) == STANDBY_CLOSING);
 }
 
 static void test_eyes(uint32_t t)
@@ -311,16 +350,15 @@ static void test_eyes(uint32_t t)
     CHECK(s.state == STANDBY_ACTIVE);
     TO_DARK(1000);
     MOVE(20000);
-    CHECK(s.state == STANDBY_OPENING);
-    standby_shown(&s, t + 20150);
-    CHECK(STATE(20150 + EYES_OPENING_MS - 1) == STANDBY_OPENING);
-    const uint32_t open = 20150 + EYES_OPENING_MS;
-    CHECK(STATE(open) == STANDBY_LOOKING);
+    CHECK(s.state == STANDBY_LOOKING);
+    const uint32_t open = 20150;
+    standby_shown(&s, t + open);
+    CHECK(s.phase_ms == t + open);
     CHECK(STATE(open + STANDBY_LOOK_MS - 1) == STANDBY_LOOKING);
     CHECK(STATE(open + STANDBY_LOOK_MS) == STANDBY_CLOSING);
     CHECK(STATE(open + STANDBY_LOOK_MS + EYES_CLOSING_MS) == STANDBY_DARK);
     /* A touch or the button ends a showing, also while the eyes close. */
-    const uint32_t shown[] = {50000, 50000 + EYES_OPENING_MS, 50000 + EYES_OPENING_MS + STANDBY_LOOK_MS};
+    const uint32_t shown[] = {50000, 50000 + EYES_OPENING_MS, 50000 + STANDBY_LOOK_MS};
     for (int i = 0; i < 3; ++i) {
         INIT(0);
         TO_DARK(1000);
@@ -356,7 +394,7 @@ static void test_quiet(uint32_t t)
     MOVE(33000 + 2 * STANDBY_QUIET_MS - 2);
     CHECK(s.state == STANDBY_DARK);
     MOVE(33000 + 3 * STANDBY_QUIET_MS - 2);
-    CHECK(s.state == STANDBY_OPENING);
+    CHECK(s.state == STANDBY_LOOKING);
     /* After an answered showing only the settling time counts: DARK from 66100 on. */
     PRESS(64000, 1, 1);
     RELEASE(64010, 1, 1);
@@ -366,26 +404,15 @@ static void test_quiet(uint32_t t)
     MOVE(66100 + 2 * STANDBY_SETTLE_MS - 2);
     CHECK(s.state == STANDBY_DARK);
     MOVE(66100 + 3 * STANDBY_SETTLE_MS - 2);
-    CHECK(s.state == STANDBY_OPENING);
-}
-
-static void test_limit(uint32_t t)
-{
-    (void)t;
-    CHECK(standby_limit(STANDBY_ACTIVE) == 100);
-    CHECK(standby_limit(STANDBY_DIM) == 10);
-    CHECK(standby_limit(STANDBY_CLOSING) == 100);
-    CHECK(standby_limit(STANDBY_DARK) == 0);
-    CHECK(standby_limit(STANDBY_OPENING) == 100);
-    CHECK(standby_limit(STANDBY_LOOKING) == 100);
+    CHECK(s.state == STANDBY_LOOKING);
 }
 
 int main(void)
 {
     static void (*const tests[])(uint32_t) = {
-        test_times, test_hold, test_touch, test_wake, test_touch_wake, test_still_finger,
+        test_times, test_minute, test_hold, test_touch, test_wake, test_touch_wake, test_still_finger,
         test_short_press, test_long_press, test_waking_press, test_double_press, test_claimed,
-        test_press_from_before_start, test_eyes, test_quiet, test_limit};
+        test_press_from_before_start, test_eyes, test_quiet};
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i)
         for (size_t s = 0; s < START_COUNT; ++s) tests[i](STARTS[s]);
     puts("standby_rules: all tests passed");

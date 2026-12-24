@@ -22,7 +22,10 @@ namespace {
 // Bleed two pixels past the round panel's radius to avoid a pale edge from
 // antialiasing. LVGL clips the drawing to the existing 360 x 360 surface.
 constexpr int SIZE=360,CENTER=180,RADIUS=CENTER+2;
-constexpr uint32_t CREAM=0xfbf5e9,INK=0x2e342f,GREEN=0x334d43,MUTED=0x68766b;
+constexpr uint32_t CREAM=0xfbf5e9,INK=0x2e342f,GREEN=0x334d43,GREEN_PRESSED=0x294036;
+// The options page follows the theme; the wheel has its own colours.
+constexpr ThemeColor PAGE{CREAM,0x171c19},PAGE_INK{INK,0xeef2ec},MUTED{0x68766b,0x9dab9f};
+constexpr ThemeColor KEY{0xece5d6,0x2b342f},COUNT{GREEN,0x8fd0b4},DONE{GREEN,0x3f7a63};
 constexpr uint32_t COLORS[]={0xf6a79a,0xf1ca86,0xc9dda0,0x96d3bc,
                              0x9ccce7,0xbab6e5,0xe4bad2,0xedbc9f};
 constexpr const char *NUMBERS[]={"01","02","03","04","05","06","07","08","09",
@@ -93,7 +96,7 @@ bool LuckyWheel::run()
     lv_obj_add_flag(hub_,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_PRESS_LOCK);
     lv_obj_set_user_data(hub_,reinterpret_cast<void *>(1));
     lv_obj_add_event_cb(hub_,action,LV_EVENT_SHORT_CLICKED,this);
-    lv_obj_set_style_bg_color(hub_,lv_color_hex(0x294036),LV_STATE_PRESSED);
+    lv_obj_set_style_bg_color(hub_,lv_color_hex(GREEN_PRESSED),LV_STATE_PRESSED);
     caption_=centered(hub_,tr(TXT_WHEEL_READY),18,112,&ui_font_12,0xd7e1d6);
     result_=centered(hub_,tr(TXT_WHEEL_SPIN),38,112,&ui_font_24,CREAM);
     hint_=centered(hub_,tr(TXT_WHEEL_TAP),72,112,&ui_font_12,0xd7e1d6);
@@ -102,6 +105,7 @@ bool LuckyWheel::run()
     snprintf(options,sizeof(options),"%s  %s",LV_SYMBOL_SETTINGS,tr(TXT_WHEEL_OPTIONS));
     options_=app_ui::button(root_,options,116,306,128,44,2,action,this);
     lv_obj_set_style_radius(options_,22,0);
+    lv_obj_set_style_text_color(lv_obj_get_child(options_,0),lv_color_hex(INK),0);
     lv_obj_set_style_bg_color(options_,lv_color_hex(CREAM),0);
     lv_obj_set_style_bg_color(options_,lv_color_hex(0xece5d6),LV_STATE_PRESSED);
     timer_=lv_timer_create(tick,33,this);
@@ -193,25 +197,27 @@ void LuckyWheel::show_options()
     if (menu_ || spinning_) return;
     pending_count_=count_;
     touch_active_=false;
-    menu_=app_ui::box(root_,0,0,SIZE,SIZE,CREAM,0);
+    menu_=app_ui::box(root_,0,0,SIZE,SIZE,PAGE,0);
     lv_obj_add_flag(menu_,LV_OBJ_FLAG_CLICKABLE);
-    centered(menu_,tr(TXT_WHEEL_MENU),46,264,&ui_font_22,INK);
-    centered(menu_,tr(TXT_WHEEL_CHOICES),90,252,&ui_font_14,MUTED);
+    centered(menu_,tr(TXT_WHEEL_MENU),46,264,&ui_font_22,PAGE_INK);
+    centered(menu_,tr(TXT_WHEEL_CHOICES),88,252,&ui_font_18,MUTED);
     minus_=app_ui::button(menu_,LV_SYMBOL_MINUS,68,128,52,52,3,action,this);
     plus_=app_ui::button(menu_,LV_SYMBOL_PLUS,240,128,52,52,4,action,this);
     for (auto *button:{minus_,plus_}) {
         lv_obj_set_style_radius(button,26,0);
-        lv_obj_set_style_bg_color(button,lv_color_hex(0xece5d6),0);
+        lv_obj_set_style_bg_color(button,lv_color_hex(KEY),0);
     }
-    count_label_=centered(menu_,"",137,104,&lv_font_montserrat_32,GREEN);
-    centered(menu_,tr(TXT_WHEEL_RANGE),194,252,&ui_font_12,MUTED);
+    count_label_=centered(menu_,"",137,104,&lv_font_montserrat_32,COUNT);
+    centered(menu_,tr(TXT_WHEEL_RANGE),190,252,&ui_font_16,MUTED);
     auto *done=app_ui::button(menu_,tr(TXT_DONE),84,228,192,44,5,action,this,true);
     lv_obj_set_style_radius(done,22,0);
-    lv_obj_set_style_bg_color(done,lv_color_hex(GREEN),0);
-    lv_obj_set_style_bg_color(done,lv_color_hex(0x294036),LV_STATE_PRESSED);
+    lv_obj_set_style_bg_color(done,lv_color_hex(DONE),0);
+    lv_obj_set_style_bg_color(done,lv_color_hex(GREEN_PRESSED),LV_STATE_PRESSED);
     auto *exit=app_ui::button(menu_,tr(TXT_WHEEL_EXIT),100,284,160,44,6,action,this);
     lv_obj_set_style_radius(exit,22,0);
-    lv_obj_set_style_bg_color(exit,lv_color_hex(0xece5d6),0);
+    lv_obj_set_style_bg_color(exit,lv_color_hex(KEY),0);
+    lv_obj_set_style_text_font(lv_obj_get_child(done,0),ui_font_fitting(tr(TXT_DONE),176,1),0);
+    lv_obj_set_style_text_font(lv_obj_get_child(exit,0),ui_font_fitting(tr(TXT_WHEEL_EXIT),144,1),0);
     refresh_count();
 }
 

@@ -1,8 +1,9 @@
 // Modified from the Waveshare factory application; see NOTICE.
-// Round-screen Settings: all main entries fit the visible home page.
+// Round-screen Settings: the home page is one vertical list of entries.
 #include "Settings.hpp"
 #include "settings_service.h"
 #include "settings_widgets.hpp"
+#include "drum_scroll.h"
 #include "usb_disk.h"
 #include "esp_heap_caps.h"
 #include "regions.h"
@@ -19,17 +20,25 @@ using namespace settings_ui;
 namespace {
 enum Action : int { BACK = 1, OPEN_WIFI, OPEN_LANGUAGE, OPEN_SD, OPEN_ABOUT, CHECK_SD, BRIGHTNESS, VOLUME,
                     OPEN_ZONE, SAVE_ZONE, OPEN_WALLPAPER, OPEN_TAILSCALE, START_DISK, OPEN_FORMAT, FORMAT_SD,
+                    OPEN_BRIGHTNESS, OPEN_VOLUME, OPEN_THEME, CHOOSE_LIGHT, CHOOSE_DARK,
                     CHOOSE_WALLPAPER, /* plus a wallpaper id */
                     CHOOSE_LANGUAGE = CHOOSE_WALLPAPER + WALLPAPER_BUILT_IN + 1 /* plus a ui_lang_t: keep it last */ };
 
 constexpr int PREVIEW_SIZE = 72;
-constexpr uint32_t DANGER = 0xc8372d;
 
 // Note of the pages whose choice restarts the board.
 const char *restart_note(const settings_snapshot_t &snapshot)
 {
     return tr(snapshot.save_error != ESP_OK ? TXT_SET_SAVE_FAILED
               : snapshot.restart_pending ? TXT_SET_RESTARTING : TXT_SET_LANG_NOTE);
+}
+
+// One line of an entry of the home list, cut with dots: LVGL needs a fixed height for that.
+void row_name(lv_obj_t *row, const char *name, int width)
+{
+    auto *obj = label(row, name, 52, 15, width, &ui_font_20);
+    lv_obj_set_height(obj, lv_font_get_line_height(&ui_font_20));
+    lv_label_set_long_mode(obj, LV_LABEL_LONG_DOT);
 }
 }
 
@@ -59,8 +68,10 @@ bool Settings::run()
     lv_obj_set_scrollbar_mode(body_, LV_SCROLLBAR_MODE_ACTIVE);
     lv_obj_set_scroll_dir(body_, LV_DIR_VER);
     lv_obj_set_style_pad_bottom(body_, 12, 0);
-    scroll_hint_ = label(root_, tr(TXT_SET_SCROLL), 108, 316, 144, &ui_font_12, MUTED);
+    drum_scroll_attach(body_);
+    scroll_hint_ = label(root_, tr(TXT_SET_SCROLL), 92, 314, 176, &ui_font_14, MUTED);
     lv_obj_set_style_text_align(scroll_hint_, LV_TEXT_ALIGN_CENTER, 0);
+    home_scroll_ = 0;
     show(HOME);
     timer_ = lv_timer_create(poll, 150, this);
     if (!timer_) { close(); return false; }
@@ -79,15 +90,14 @@ void Settings::show(Page page)
     commit_controls();
     if (page_ == WIFI) wifi_.close();
     if (page_ == TAILSCALE) tailscale_.close();
+    if (page_ == HOME) home_scroll_ = lv_obj_get_scroll_y(body_);
     lv_obj_clean(body_);
     free_previews();
     lv_obj_scroll_to_y(body_, 0, LV_ANIM_OFF);
     page_ = page;
-    const bool scrolls = page == SD || page == ABOUT || page == TAILSCALE;
+    const bool scrolls = page == HOME || page == SD || page == ABOUT || page == TAILSCALE;
     if (scrolls) lv_obj_remove_flag(scroll_hint_, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(scroll_hint_, LV_OBJ_FLAG_HIDDEN);
-    // The home page has a third row of tiles.
-    lv_obj_set_height(body_, page == HOME ? 248 : 210);
     lv_obj_set_style_pad_bottom(body_, scrolls || page == WIFI ? 12 : 0, 0);
     std::memset(sliders_, 0, sizeof(sliders_));
     std::memset(percent_, 0, sizeof(percent_));
@@ -97,43 +107,9 @@ void Settings::show(Page page)
     roller_ = disk_button_ = format_button_ = nullptr;
     wall_hint_ = false;
     if (page == HOME) {
-        set_text(title_, tr(TXT_APP_SETTINGS));
-        const char *names[] = {tr(TXT_SET_BRIGHTNESS), tr(TXT_SET_VOLUME)};
-        const char *icons[] = {LV_SYMBOL_IMAGE, LV_SYMBOL_VOLUME_MAX};
-        for (int i = 0; i < 2; ++i) {
-            auto *card = box(body_, 0, i * 64, CONTENT_W, 58);
-            label(card, icons[i], 12, 6, 22, &ui_font_14, ACCENT);
-            label(card, names[i], 40, 6, 136, &ui_font_14);
-            percent_[i] = label(card, "", 180, 6, 54, &ui_font_14);
-            lv_obj_set_style_text_align(percent_[i], LV_TEXT_ALIGN_RIGHT, 0);
-            sliders_[i] = lv_slider_create(card);
-            lv_obj_set_pos(sliders_[i], 22, 32); lv_obj_set_size(sliders_[i], 204, 5);
-            lv_slider_set_range(sliders_[i], i == 0 ? 10 : 0, 100);
-            lv_obj_set_style_bg_color(sliders_[i], lv_color_hex(0xe2e9f5), LV_PART_MAIN);
-            lv_obj_set_style_bg_color(sliders_[i], lv_color_hex(ACCENT), LV_PART_INDICATOR);
-            lv_obj_set_style_bg_color(sliders_[i], lv_color_hex(ACCENT), LV_PART_KNOB);
-            lv_obj_set_style_pad_all(sliders_[i], 7, LV_PART_KNOB);
-            lv_obj_set_ext_click_area(sliders_[i], 10);
-            lv_obj_remove_flag(sliders_[i], LV_OBJ_FLAG_GESTURE_BUBBLE);
-            lv_obj_set_user_data(sliders_[i], reinterpret_cast<void *>(i == 0 ? BRIGHTNESS : VOLUME));
-            lv_obj_add_event_cb(sliders_[i], event, LV_EVENT_ALL, this);
-            notes_[i] = label(card, "", 14, 43, 220, &ui_font_12, MUTED);
-            lv_label_set_long_mode(notes_[i], LV_LABEL_LONG_DOT);
-        }
-        enabled(sliders_[1], bsp_get_init_status()->audio == ESP_OK);
-        const char *titles[] = {"Wi-Fi", tr(TXT_SET_LANGUAGE), tr(TXT_SET_SD), tr(TXT_SET_DEVICE),
-                                tr(TXT_SET_WALLPAPER), "Tailscale"};
-        const Action actions[] = {OPEN_WIFI, OPEN_LANGUAGE, OPEN_SD, OPEN_ABOUT, OPEN_WALLPAPER, OPEN_TAILSCALE};
-        for (int i = 0; i < 6; ++i) {
-            // The third row is narrower: the round screen cuts its outer corners.
-            const bool low = i >= 4;
-            const int width = low ? 108 : 120;
-            auto *tile = button(body_, nullptr, i % 2 ? 128 : low ? 14 : 0, 126 + i / 2 * 38,
-                                width, 34, actions[i], event, this);
-            auto *caption = label(tile, titles[i], 4, 0, width - 8, &ui_font_14);
-            lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_CENTER, 0);
-            lv_obj_center(caption);
-        }
+        show_home();
+    } else if (page == BRIGHTNESS_LEVEL || page == VOLUME_LEVEL) {
+        show_level(page == VOLUME_LEVEL ? 1 : 0);
     } else if (page == WIFI) {
         wifi_.open(root_, body_, title_);
     } else if (page == TAILSCALE) {
@@ -143,6 +119,8 @@ void Settings::show(Page page)
         show_format();
     } else if (page == LANGUAGE) {
         show_language();
+    } else if (page == THEME) {
+        show_theme();
     } else if (page == ZONE) {
         show_zone();
     } else if (page == WALLPAPER) {
@@ -152,18 +130,24 @@ void Settings::show(Page page)
         auto *top = box(body_, 0, 0, CONTENT_W, 90);
         label(top, LV_SYMBOL_SD_CARD, 18, 20, 40, &lv_font_montserrat_32, ACCENT);
         values_[0] = label(top, "", 72, 20, 164, &ui_font_20);
-        values_[1] = label(top, "", 72, 51, 164, &ui_font_12, MUTED);
+        values_[1] = label(top, "", 72, 48, 168, &ui_font_14, MUTED);
         const char *names[] = {tr(TXT_SD_CAPACITY), tr(TXT_SD_FILESYSTEM), tr(TXT_SD_FREE)};
+        // One font for the three names: the largest that shows each of them whole.
+        const lv_font_t *font = &ui_font_20;
+        for (const char *name : names) {
+            const lv_font_t *fitting = ui_font_fitting(name, 120, 1);
+            if (lv_font_get_line_height(fitting) < lv_font_get_line_height(font)) font = fitting;
+        }
         for (int i = 0; i < 3; ++i) {
             auto *row = box(body_, 0, 106 + i * 64, CONTENT_W, 54);
-            label(row, names[i], 14, 18, 120, &ui_font_14, MUTED);
-            values_[i + 2] = label(row, "--", 134, 17, 100);
+            label(row, names[i], 14, (54 - lv_font_get_line_height(font)) / 2, 120, font, MUTED);
+            values_[i + 2] = label(row, "--", 134, 16, 102, &ui_font_18);
             lv_obj_set_style_text_align(values_[i + 2], LV_TEXT_ALIGN_RIGHT, 0);
         }
-        label(body_, tr(TXT_SD_GB_NOTE), 8, 310, 232, &ui_font_12, MUTED);
-        button(body_, tr(TXT_SD_REFRESH), 0, 346, CONTENT_W, 44, CHECK_SD, event, this, true);
-        disk_button_ = button(body_, tr(TXT_DISK_START), 0, 398, CONTENT_W, 44, START_DISK, event, this);
-        format_button_ = button(body_, tr(TXT_SD_FORMAT), 0, 450, CONTENT_W, 44, OPEN_FORMAT, event, this);
+        label(body_, tr(TXT_SD_GB_NOTE), 8, 298, 232, &ui_font_14, MUTED);
+        button(body_, tr(TXT_SD_REFRESH), 0, 352, CONTENT_W, 44, CHECK_SD, event, this, true);
+        disk_button_ = button(body_, tr(TXT_DISK_START), 0, 404, CONTENT_W, 44, START_DISK, event, this);
+        format_button_ = button(body_, tr(TXT_SD_FORMAT), 0, 456, CONTENT_W, 44, OPEN_FORMAT, event, this);
         lv_obj_set_style_text_color(lv_obj_get_child(format_button_, 0), lv_color_hex(DANGER), 0);
     } else {
         set_text(title_, tr(TXT_SET_ABOUT));
@@ -175,26 +159,78 @@ void Settings::show(Page page)
         std::snprintf(psram, sizeof(psram), "%lu MB", (unsigned long)snapshot.psram_mb);
         const char *names[] = {tr(TXT_ABOUT_FIRMWARE), "ESP-IDF", tr(TXT_ABOUT_DISPLAY), "Flash", "PSRAM", "MAC"};
         const char *texts[] = {snapshot.firmware, snapshot.sdk, "360 x 360", flash, psram, snapshot.mac};
-        for (int i = 0; i < 6; ++i) {
-            auto *row = box(body_, 0, 84 + i * 50, CONTENT_W, 44);
-            label(row, names[i], 12, 14, 76, &ui_font_14, MUTED);
-            auto *value = label(row, texts[i], 90, 14, 146, &ui_font_14);
-            lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
-        }
+        for (int i = 0; i < 6; ++i) value_row(body_, names[i], texts[i], 84 + i * 54);
     }
     lv_obj_update_layout(body_);
-    lv_obj_scroll_to_y(body_, 0, LV_ANIM_OFF);
+    lv_obj_scroll_to_y(body_, page == HOME ? home_scroll_ : 0, LV_ANIM_OFF);
     refresh();
+}
+
+void Settings::show_home()
+{
+    set_text(title_, tr(TXT_APP_SETTINGS));
+    // Brightness and Volume come first: their index is the one of percent_.
+    const struct { const char *icon; uint32_t color; const char *name; Action action; } entries[] = {
+        {LV_SYMBOL_EYE_OPEN, 0xf08c1a, tr(TXT_SET_BRIGHTNESS), OPEN_BRIGHTNESS},
+        {LV_SYMBOL_VOLUME_MAX, 0xe0457b, tr(TXT_SET_VOLUME), OPEN_VOLUME},
+        {LV_SYMBOL_WIFI, 0x2f7bf6, "Wi-Fi", OPEN_WIFI},
+        {LV_SYMBOL_KEYBOARD, 0x23a35f, tr(TXT_SET_LANGUAGE), OPEN_LANGUAGE},
+        {LV_SYMBOL_IMAGE, 0x8b5cf6, tr(TXT_SET_WALLPAPER), OPEN_WALLPAPER},
+        {LV_SYMBOL_TINT, 0x4050c8, tr(TXT_SET_THEME), OPEN_THEME},
+        {LV_SYMBOL_SD_CARD, 0x0d98a8, tr(TXT_SET_SD), OPEN_SD},
+        {LV_SYMBOL_SHUFFLE, 0x5c6b82, "Tailscale", OPEN_TAILSCALE},
+        {LV_SYMBOL_LIST, 0xd9533c, tr(TXT_SET_DEVICE), OPEN_ABOUT},
+    };
+    int index = 0;
+    for (const auto &entry : entries) {
+        auto *row = button(body_, nullptr, 0, index * 58, CONTENT_W, 52, entry.action, event, this);
+        auto *badge = box(row, 10, 9, 34, 34);
+        lv_obj_set_style_bg_color(badge, lv_color_hex(entry.color), 0);
+        lv_obj_set_style_radius(badge, 10, 0);
+        auto *icon = label(badge, entry.icon, 0, 0, 34, &ui_font_18, 0xffffff);
+        lv_obj_set_style_text_align(icon, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_center(icon);
+        const bool has_value = index < 2;
+        row_name(row, entry.name, has_value ? 120 : 170);
+        if (has_value) {
+            percent_[index] = label(row, "", 170, 17, 50, &ui_font_16, MUTED);
+            lv_obj_set_style_text_align(percent_[index], LV_TEXT_ALIGN_RIGHT, 0);
+        }
+        label(row, LV_SYMBOL_RIGHT, 226, 17, 16, &ui_font_16, MUTED);
+        ++index;
+    }
+}
+
+// The page of one level: 0 is the brightness, 1 the volume. Everything fits, so nothing scrolls.
+void Settings::show_level(int index)
+{
+    set_text(title_, tr(index == 0 ? TXT_SET_BRIGHTNESS : TXT_SET_VOLUME));
+    percent_[index] = label(body_, "", 0, 30, CONTENT_W, &lv_font_montserrat_32);
+    lv_obj_set_style_text_align(percent_[index], LV_TEXT_ALIGN_CENTER, 0);
+    auto *slider = sliders_[index] = lv_slider_create(body_);
+    lv_obj_set_pos(slider, 22, 98); lv_obj_set_size(slider, 204, 14);
+    lv_slider_set_range(slider, index == 0 ? 10 : 0, 100);
+    lv_obj_set_style_bg_color(slider, lv_color_hex(TRACK), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(slider, lv_color_hex(ACCENT), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(slider, lv_color_hex(ACCENT), LV_PART_KNOB);
+    lv_obj_set_style_pad_all(slider, 11, LV_PART_KNOB);
+    lv_obj_set_ext_click_area(slider, 22);
+    lv_obj_remove_flag(slider, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_set_user_data(slider, reinterpret_cast<void *>(index == 0 ? BRIGHTNESS : VOLUME));
+    lv_obj_add_event_cb(slider, event, LV_EVENT_ALL, this);
+    if (index == 1) enabled(slider, bsp_get_init_status()->audio == ESP_OK);
+    notes_[index] = label(body_, "", 0, 150, CONTENT_W, &ui_font_16, MUTED);
+    lv_obj_set_style_text_align(notes_[index], LV_TEXT_ALIGN_CENTER, 0);
 }
 
 void Settings::show_format()
 {
     set_text(title_, tr(TXT_SET_SD));
-    auto *warning = label(body_, tr(TXT_SD_FORMAT_WARN), 0, 12, CONTENT_W, &ui_font_16);
+    auto *warning = label(body_, tr(TXT_SD_FORMAT_WARN), 0, 8, CONTENT_W, ui_font_fitting(tr(TXT_SD_FORMAT_WARN), CONTENT_W, 4));
     lv_obj_set_style_text_align(warning, LV_TEXT_ALIGN_CENTER, 0);
     auto *format = button(body_, tr(TXT_SD_FORMAT_GO), 0, 108, CONTENT_W, 44, FORMAT_SD, event, this, true);
     lv_obj_set_style_bg_color(format, lv_color_hex(DANGER), 0);
-    lv_obj_set_style_bg_color(format, lv_color_hex(0x9f2820), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_color(format, lv_color_hex(DANGER_PRESSED), LV_STATE_PRESSED);
     // Cancel is where the button of the previous page was, so a double tap deletes nothing.
     button(body_, tr(TXT_CANCEL), 0, 160, CONTENT_W, 44, OPEN_SD, event, this);
 }
@@ -219,11 +255,29 @@ void Settings::show_language()
             lv_obj_set_style_border_color(choice, lv_color_hex(ACCENT), 0);
         }
     }
-    notes_[0] = label(body_, "", 0, 138, CONTENT_W, &ui_font_12, MUTED);
+    notes_[0] = label(body_, "", 0, 138, CONTENT_W, &ui_font_14, MUTED);
     lv_obj_set_style_text_align(notes_[0], LV_TEXT_ALIGN_CENTER, 0);
     char zone[64];
     std::snprintf(zone, sizeof(zone), tr(TXT_SET_ZONE_VALUE), region_current()->city);
     button(body_, zone, 0, 160, CONTENT_W, 44, OPEN_ZONE, event, this);
+}
+
+void Settings::show_theme()
+{
+    set_text(title_, tr(TXT_SET_THEME));
+    const ui_text_id_t names[] = {TXT_THEME_LIGHT, TXT_THEME_DARK};
+    for (int i = 0; i < 2; ++i) {
+        const bool active = ui_theme_dark() == (i == 1);
+        char caption[32];
+        std::snprintf(caption, sizeof(caption), "%s%s", active ? LV_SYMBOL_OK " " : "", tr(names[i]));
+        auto *choice = button(body_, caption, 0, 14 + i * 64, CONTENT_W, 54, CHOOSE_LIGHT + i, event, this);
+        if (active) {
+            lv_obj_set_style_border_width(choice, 2, 0);
+            lv_obj_set_style_border_color(choice, lv_color_hex(ACCENT), 0);
+        }
+    }
+    notes_[0] = label(body_, "", 0, 148, CONTENT_W, &ui_font_16, MUTED);
+    lv_obj_set_style_text_align(notes_[0], LV_TEXT_ALIGN_CENTER, 0);
 }
 
 void Settings::show_zone()
@@ -242,18 +296,18 @@ void Settings::show_zone()
     lv_obj_set_size(roller_, CONTENT_W, 132);
     lv_obj_set_style_radius(roller_, 14, 0);
     lv_obj_set_style_border_width(roller_, 0, 0);
-    lv_obj_set_style_bg_color(roller_, lv_color_white(), 0);
-    lv_obj_set_style_text_font(roller_, &ui_font_16, 0);
+    lv_obj_set_style_bg_color(roller_, lv_color_hex(PANEL), 0);
+    lv_obj_set_style_text_font(roller_, &ui_font_20, 0);
     lv_obj_set_style_text_color(roller_, lv_color_hex(MUTED), 0);
     // Three whole rows fit: the chosen city and one neighbour on each side.
-    lv_obj_set_style_text_line_space(roller_, 24, 0);
-    lv_obj_set_style_text_font(roller_, &ui_font_20, LV_PART_SELECTED);
+    lv_obj_set_style_text_line_space(roller_, 22, 0);
+    lv_obj_set_style_text_font(roller_, &ui_font_24, LV_PART_SELECTED);
     lv_obj_set_style_text_color(roller_, lv_color_white(), LV_PART_SELECTED);
     lv_obj_set_style_bg_color(roller_, lv_color_hex(ACCENT), LV_PART_SELECTED);
     // A drag on the list must not move the page or reach the desktop gestures.
     lv_obj_remove_flag(roller_, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_GESTURE_BUBBLE | LV_OBJ_FLAG_SCROLL_CHAIN));
     lv_roller_set_selected(roller_, current, LV_ANIM_OFF);
-    notes_[0] = label(body_, "", 0, 141, CONTENT_W, &ui_font_12, MUTED);
+    notes_[0] = label(body_, "", 0, 139, CONTENT_W, &ui_font_14, MUTED);
     lv_obj_set_style_text_align(notes_[0], LV_TEXT_ALIGN_CENTER, 0);
     button(body_, tr(TXT_SET_SAVE), 0, 162, CONTENT_W, 44, SAVE_ZONE, event, this, true);
 }
@@ -289,7 +343,7 @@ void Settings::show_wallpaper()
         // A background picture follows the rounded corners and does not move with the border.
         lv_obj_set_style_bg_image_src(tile, &preview, 0);
     }
-    notes_[0] = label(body_, "", 0, 162, CONTENT_W, &ui_font_14, MUTED);
+    notes_[0] = label(body_, "", 0, 160, CONTENT_W, &ui_font_16, MUTED);
     lv_obj_set_style_text_align(notes_[0], LV_TEXT_ALIGN_CENTER, 0);
 }
 
@@ -318,9 +372,36 @@ void Settings::refresh_wallpaper()
     set_text(notes_[0], note);
 }
 
+// The values of the home list, or the page of one level: only what is on the screen is set.
+void Settings::refresh_levels(const settings_snapshot_t &snapshot)
+{
+    for (int i = 0; i < 2; ++i) {
+        if (!percent_[i]) continue;
+        if (!dirty_[i] && !(sliders_[i] && lv_slider_is_dragged(sliders_[i]))) {
+            current_[i] = i == 0 ? snapshot.brightness : snapshot.volume;
+            if (sliders_[i]) lv_slider_set_value(sliders_[i], current_[i], LV_ANIM_OFF);
+        }
+        char text[16];
+        std::snprintf(text, sizeof(text), "%d%%", current_[i]);
+        set_text(percent_[i], text);
+        if (!notes_[i]) continue;
+        const char *note = snapshot.controls_pending ? tr(TXT_SET_APPLYING) : "";
+        if (snapshot.controls_error != ESP_OK) note = tr(TXT_SET_APPLY_FAILED);
+        if (snapshot.save_error != ESP_OK) note = tr(TXT_SET_SAVE_FAILED);
+        if (i == 1 && bsp_get_init_status()->audio != ESP_OK) note = tr(TXT_SET_NO_AUDIO);
+        set_text(notes_[i], note);
+    }
+}
+
 void Settings::refresh()
 {
     if (!body_) return;
+    refresh_page();
+    drum_scroll_update(body_);
+}
+
+void Settings::refresh_page()
+{
     if (page_ == WIFI) { wifi_.refresh(); return; }
     if (page_ == TAILSCALE) {
         tailscale_.refresh();
@@ -333,20 +414,8 @@ void Settings::refresh()
     settings_snapshot_t snapshot;
     settings_service_snapshot(&snapshot);
     char text[96];
-    if (page_ == HOME) {
-        for (int i = 0; i < 2; ++i) {
-            if (!dirty_[i] && !lv_slider_is_dragged(sliders_[i])) {
-                current_[i] = i == 0 ? snapshot.brightness : snapshot.volume;
-                lv_slider_set_value(sliders_[i], current_[i], LV_ANIM_OFF);
-            }
-            std::snprintf(text, sizeof(text), "%d%%", current_[i]);
-            set_text(percent_[i], text);
-            const char *note = snapshot.controls_pending ? tr(TXT_SET_APPLYING) : "";
-            if (snapshot.controls_error != ESP_OK) note = tr(TXT_SET_APPLY_FAILED);
-            if (snapshot.save_error != ESP_OK) note = tr(TXT_SET_SAVE_FAILED);
-            if (i == 1 && bsp_get_init_status()->audio != ESP_OK) note = tr(TXT_SET_NO_AUDIO);
-            set_text(notes_[i], note);
-        }
+    if (page_ == HOME || page_ == BRIGHTNESS_LEVEL || page_ == VOLUME_LEVEL) {
+        refresh_levels(snapshot);
     } else if (page_ == SD) {
         set_text(values_[0], tr(snapshot.sd_formatting ? TXT_SD_FORMATTING
                                 : snapshot.sd_busy ? TXT_SD_CHECKING
@@ -362,7 +431,7 @@ void Settings::refresh()
         }
         enabled(disk_button_, snapshot.sd.mounted && !snapshot.sd_busy);
         enabled(format_button_, !snapshot.sd_busy);
-    } else if (page_ == LANGUAGE || page_ == ZONE) {
+    } else if (page_ == LANGUAGE || page_ == ZONE || page_ == THEME) {
         set_text(notes_[0], restart_note(snapshot));
     }
 }
@@ -371,6 +440,13 @@ void Settings::choose_language(ui_lang_t lang)
 {
     if (lang == ui_lang()) return;
     settings_service_set_language(lang);
+    refresh();
+}
+
+void Settings::choose_theme(bool dark)
+{
+    if (dark == ui_theme_dark()) return;
+    settings_service_set_dark_theme(dark);
     refresh();
 }
 
@@ -417,7 +493,12 @@ void Settings::event(lv_event_t *e)
     }
     switch (action) {
     case BACK: app->back(); break;
+    case OPEN_BRIGHTNESS: app->show(BRIGHTNESS_LEVEL); break;
+    case OPEN_VOLUME: app->show(VOLUME_LEVEL); break;
     case OPEN_WIFI: app->show(WIFI); break;
+    case OPEN_THEME: app->show(THEME); break;
+    case CHOOSE_LIGHT: app->choose_theme(false); break;
+    case CHOOSE_DARK: app->choose_theme(true); break;
     case OPEN_LANGUAGE: app->show(LANGUAGE); break;
     case OPEN_SD: settings_service_check_sd(); app->show(SD); break;
     case OPEN_ABOUT: app->show(ABOUT); break;

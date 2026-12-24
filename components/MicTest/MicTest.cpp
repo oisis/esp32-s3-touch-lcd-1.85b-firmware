@@ -28,7 +28,7 @@ lv_obj_t *label(lv_obj_t *parent, const char *text, int x, int y, int width, con
     auto *obj = lv_label_create(parent);
     lv_obj_set_pos(obj, x, y); lv_obj_set_width(obj, width);
     lv_obj_set_style_text_font(obj, font, 0);
-    lv_obj_set_style_text_color(obj, lv_color_black(), 0);
+    lv_obj_set_style_text_color(obj, lv_color_hex(app_ui::INK), 0);
     lv_label_set_long_mode(obj, LV_LABEL_LONG_DOT);
     lv_obj_set_height(obj, lv_font_get_line_height(font));
     lv_label_set_text(obj, text);
@@ -48,15 +48,15 @@ lv_obj_t *button(lv_obj_t *parent, const char *caption, int x, int y, int width,
     lv_obj_remove_style_all(obj);
     lv_obj_set_pos(obj, x, y); lv_obj_set_size(obj, width, 34);
     lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_GESTURE_BUBBLE);
-    lv_obj_set_style_bg_color(obj, lv_color_white(), 0);
+    lv_obj_set_style_bg_color(obj, lv_color_hex(app_ui::PANEL), 0);
     lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(obj, 1, 0);
-    lv_obj_set_style_border_color(obj, lv_color_black(), 0);
+    lv_obj_set_style_border_color(obj, lv_color_hex(app_ui::INK), 0);
     lv_obj_set_style_radius(obj, 8, 0);
     lv_obj_set_style_text_font(obj, &ui_font_16, 0);
-    lv_obj_set_style_text_color(obj, lv_color_black(), 0);
-    lv_obj_set_style_bg_color(obj, lv_color_black(), LV_STATE_PRESSED);
-    lv_obj_set_style_text_color(obj, lv_color_white(), LV_STATE_PRESSED);
+    lv_obj_set_style_text_color(obj, lv_color_hex(app_ui::INK), 0);
+    lv_obj_set_style_bg_color(obj, lv_color_hex(app_ui::INK), LV_STATE_PRESSED);
+    lv_obj_set_style_text_color(obj, lv_color_hex(app_ui::PANEL), LV_STATE_PRESSED);
     lv_obj_set_style_border_side(obj, LV_BORDER_SIDE_BOTTOM, LV_STATE_DISABLED);
     auto *caption_obj = lv_label_create(obj);
     lv_label_set_text(caption_obj, caption); lv_obj_center(caption_obj);
@@ -115,7 +115,7 @@ MicTest::Meter MicTest::createMeter(const char *name, int y)
     lv_obj_set_pos(meter.bar, 66, y + 28); lv_obj_set_size(meter.bar, 228, 10);
     lv_obj_set_style_radius(meter.bar, LV_RADIUS_CIRCLE, LV_PART_MAIN);
     lv_obj_set_style_radius(meter.bar, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(meter.bar, lv_color_hex(0xdce4f1), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(meter.bar, lv_color_hex(app_ui::TRACK), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(meter.bar, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_bg_color(meter.bar, lv_color_hex(app_ui::BLUE), LV_PART_INDICATOR);
     lv_obj_set_style_bg_opa(meter.bar, LV_OPA_COVER, LV_PART_INDICATOR);
@@ -136,7 +136,7 @@ bool MicTest::run()
     progress_ = lv_bar_create(root_);
     lv_obj_remove_style_all(progress_);
     lv_obj_set_pos(progress_, 76, 252); lv_obj_set_size(progress_, 208, 5);
-    lv_obj_set_style_bg_color(progress_, lv_color_hex(0xdce4f1), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(progress_, lv_color_hex(app_ui::TRACK), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(progress_, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_bg_color(progress_, lv_color_hex(app_ui::BLUE), LV_PART_INDICATOR);
     lv_obj_set_style_bg_opa(progress_, LV_OPA_COVER, LV_PART_INDICATOR);

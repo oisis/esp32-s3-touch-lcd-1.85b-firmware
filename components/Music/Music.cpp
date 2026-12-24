@@ -34,7 +34,7 @@ bool Music::run() {
     state_=label(root_,tr(TXT_SD_READING),56,234,248,&ui_font_12,MUTED);
     lv_obj_set_style_text_align(state_,LV_TEXT_ALIGN_CENTER,0);
     progress_=lv_bar_create(root_); lv_obj_set_pos(progress_,70,258); lv_obj_set_size(progress_,220,5); lv_bar_set_range(progress_,0,1000);
-    lv_obj_set_style_bg_color(progress_,lv_color_hex(0xdce4f1),0); lv_obj_set_style_bg_color(progress_,lv_color_hex(BLUE),LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(progress_,lv_color_hex(TRACK),0); lv_obj_set_style_bg_color(progress_,lv_color_hex(BLUE),LV_PART_INDICATOR);
     elapsed_=label(root_,"00:00",70,270,70,&lv_font_montserrat_12,MUTED);
     duration_=label(root_,"00:00",220,270,70,&lv_font_montserrat_12,MUTED); lv_obj_set_style_text_align(duration_,LV_TEXT_ALIGN_CENTER,0);
     button(root_,LV_SYMBOL_PREV,82,296,48,38,1,event,this);

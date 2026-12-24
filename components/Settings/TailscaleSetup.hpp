@@ -12,6 +12,7 @@ public:
     bool back();
     /* Call before the body given to open() is deleted or reused. Safe twice. */
     void close();
+    bool login_code_shown() const { return body_ && !confirm_ && shown_.state == TAILSCALE_NEEDS_LOGIN; }
 private:
     static void event(lv_event_t *event);
     void build();

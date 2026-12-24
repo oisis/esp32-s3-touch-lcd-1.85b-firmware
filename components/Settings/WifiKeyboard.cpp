@@ -2,12 +2,13 @@
 #include "WifiKeyboard.hpp"
 #include "ui_fonts.h"
 #include "ui_text.h"
+#include "ui_theme.h"
 #include <cstdio>
 #include <cstring>
 
 namespace {
-constexpr uint32_t BACKGROUND = 0xf3f6fb, INK = 0x1d2b42, MUTED = 0x78859a, ACCENT = 0x376df6;
-constexpr uint32_t PRESSED = 0xc9d8f8;
+using namespace ui_theme;
+constexpr ThemeColor PRESSED{0xc9d8f8, 0x3a4c78}, KEY_OFF{0xe2e9f5, 0x171f2f}, KEY_OFF_INK{0xa9b3c4, 0x5d6980};
 constexpr int SCREEN = 360;
 constexpr int TITLE_Y = 18, TITLE_W = 150;
 constexpr int FIELD_X = 70, FIELD_Y = 40, FIELD_W = 220, FIELD_H = 44;
@@ -115,7 +116,7 @@ void WifiKeyboard::create_header(const char *title)
     lv_label_set_text(caption, title);
 
     auto *frame = box(overlay_, FIELD_X, FIELD_Y, FIELD_W, FIELD_H);
-    fill(frame, 0xffffff, 12);
+    fill(frame, PANEL, 12);
     const bool has_eye = purpose_ != Purpose::NAME;
     const int view_w = FIELD_W - TEXT_X - (has_eye ? EYE_W : TEXT_X);
     const int line = lv_font_get_line_height(FIELD_FONT);
@@ -152,7 +153,7 @@ void WifiKeyboard::create_matrix()
     lv_obj_set_style_border_color(matrix_, lv_color_hex(BACKGROUND), LV_PART_ITEMS);
     lv_obj_set_style_radius(matrix_, 10, LV_PART_ITEMS);
     lv_obj_set_style_bg_opa(matrix_, LV_OPA_COVER, LV_PART_ITEMS);
-    lv_obj_set_style_bg_color(matrix_, lv_color_white(), LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(matrix_, lv_color_hex(PANEL), LV_PART_ITEMS);
     lv_obj_set_style_text_font(matrix_, key_font(WIFI_BUTTON_CHAR), LV_PART_ITEMS);
     lv_obj_set_style_text_color(matrix_, lv_color_hex(INK), LV_PART_ITEMS);
     // Checked marks Shift and a usable confirm key.
@@ -163,8 +164,8 @@ void WifiKeyboard::create_matrix()
     lv_obj_set_style_text_color(matrix_, lv_color_white(), checked);
     lv_obj_set_style_bg_color(matrix_, lv_color_hex(PRESSED), pressed);
     lv_obj_set_style_text_color(matrix_, lv_color_hex(INK), pressed);
-    lv_obj_set_style_bg_color(matrix_, lv_color_hex(0xe2e9f5), disabled);
-    lv_obj_set_style_text_color(matrix_, lv_color_hex(0xa9b3c4), disabled);
+    lv_obj_set_style_bg_color(matrix_, lv_color_hex(KEY_OFF), disabled);
+    lv_obj_set_style_text_color(matrix_, lv_color_hex(KEY_OFF_INK), disabled);
 
     lv_obj_add_flag(matrix_, LV_OBJ_FLAG_SEND_DRAW_TASK_EVENTS);
     lv_obj_add_event_cb(matrix_, on_key, LV_EVENT_VALUE_CHANGED, this);
@@ -176,7 +177,7 @@ void WifiKeyboard::create_matrix()
 void WifiKeyboard::create_preview()
 {
     preview_ = box(overlay_, 0, 0, PREVIEW_W, PREVIEW_H);
-    fill(preview_, 0xffffff, 14);
+    fill(preview_, PANEL, 14);
     lv_obj_set_style_border_width(preview_, 2, 0);
     lv_obj_set_style_border_color(preview_, lv_color_hex(ACCENT), 0);
     lv_obj_add_flag(preview_, LV_OBJ_FLAG_HIDDEN);

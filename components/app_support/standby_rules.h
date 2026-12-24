@@ -1,4 +1,4 @@
-/* What the screen and the BOOT button do: dimming, standby with its eyes, which touch or press
+/* What the screen and the BOOT button do: standby with its eyes, which touch or press
  * only wakes, and what a press means. Plain C without ESP-IDF.
  * Times are milliseconds of a free-running clock that may wrap around. */
 #pragma once
@@ -10,10 +10,10 @@
 extern "C" {
 #endif
 
-#define STANDBY_DIM_MS (30 * 1000)
-#define STANDBY_AFTER_MS (60 * 1000) /* counted from the last use, not from the dimming */
-#define STANDBY_DIM_PERCENT 10
-#define STANDBY_LOOK_MS (10 * 1000)   /* open eyes nobody answers */
+/* Counted from the last use: */
+#define STANDBY_EYES_MS (15 * 1000)
+#define STANDBY_AFTER_MS (60 * 1000)
+#define STANDBY_LOOK_MS (10 * 1000)   /* eyes that a movement opened and nobody answers */
 /* Time without motion before motion counts: */
 #define STANDBY_SETTLE_MS (2 * 1000)  /* in a new standby: the board is still being put down */
 #define STANDBY_QUIET_MS (10 * 1000)  /* after eyes nobody answered: a board in a pocket */
@@ -23,11 +23,9 @@ extern "C" {
 
 typedef enum {
     STANDBY_ACTIVE,
-    STANDBY_DIM,
+    STANDBY_LOOKING, /* the eyes open and blink: nobody uses the board, or it was moved in standby */
     STANDBY_CLOSING, /* the eyes close; standby follows */
     STANDBY_DARK,
-    STANDBY_OPENING, /* the board was moved in standby */
-    STANDBY_LOOKING,
 } standby_state_t;
 
 typedef enum {
@@ -42,7 +40,7 @@ typedef struct {
     standby_state_t state;
     bool eyes;          /* without them standby starts at once and motion does not count */
     uint32_t used_ms;   /* the last use */
-    uint32_t phase_ms;  /* the start of CLOSING, OPENING or LOOKING */
+    uint32_t phase_ms;  /* the start of LOOKING or CLOSING */
     uint32_t motion_ms; /* the last motion */
     bool from_motion;   /* the eyes show because the board was moved */
     uint32_t quiet_ms;  /* the time without motion that is needed now */
@@ -68,7 +66,7 @@ void standby_init(standby_t *standby, uint32_t now_ms, bool eyes, bool button_do
 /* Someone uses the board: wakes to the last view and starts the time again. */
 void standby_used(standby_t *standby, uint32_t now_ms);
 
-/* Call regularly. While held the screen does not dim or go to standby by itself, and the full time
+/* Call regularly. While held neither the eyes nor standby come by themselves, and the full time
  * starts when the hold ends. claimed: the app in front takes short presses. */
 standby_action_t standby_update(standby_t *standby, uint32_t now_ms, bool held, bool claimed);
 
@@ -88,9 +86,6 @@ void standby_motion(standby_t *standby, uint32_t now_ms);
 
 /* The panel is awake again: the opening of the eyes, or the time for the waking touch, starts now. */
 void standby_shown(standby_t *standby, uint32_t now_ms);
-
-/* The highest brightness the backlight may have, in percent. */
-int standby_limit(standby_state_t state);
 
 #ifdef __cplusplus
 }

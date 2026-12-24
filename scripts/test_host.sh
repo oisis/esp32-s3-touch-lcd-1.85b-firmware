@@ -18,10 +18,12 @@ else
     flags+=(-fsanitize=undefined)
 fi
 
+# Further arguments are more source files of the module.
 run() {
     local name=$1 source_dir=$2
+    shift 2
     cc "${flags[@]}" -I "$root/$source_dir" \
-        "$root/tests/host/test_$name.c" "$root/$source_dir/$name.c" -o "$build/$name" -lm
+        "$root/tests/host/test_$name.c" "$root/$source_dir/$name.c" "$@" -o "$build/$name" -lm
     "$build/$name"
 }
 
@@ -32,8 +34,9 @@ run time_line components/network_service
 run ui_text components/app_support
 run regions components/network_service
 run wallpaper_rules components/app_support
-run standby_rules components/app_support
+run standby_rules components/app_support "$root/components/app_support/eyes.c"
 run eyes components/app_support
+run drum_rules components/app_support
 run usb_disk_rules components/usb_disk
 run ams_parse components/Remote
 

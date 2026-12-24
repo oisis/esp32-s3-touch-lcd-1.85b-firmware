@@ -7,9 +7,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 image="espressif/idf:v5.5.4@sha256:b9f2d6ea1c19e0c9f7959bdb74a9e3c775642f9d0f3b841937c5fa3363db892b"
+# The version goes into the remote shell, so accept only plain numbers. Settings shows it without
+# the commit, which is left out when a source archive without git is built.
+version="$(cat version.txt)"
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "version.txt must hold a version such as 1.2.0" >&2
+  exit 1
+fi
 # Tags are excluded: their names would reach the remote shell.
-# A source archive without git still builds.
-version="$(git describe --always --dirty --exclude='*' 2>/dev/null || echo unversioned)"
+commit="$(git describe --always --dirty --exclude='*' 2>/dev/null || true)"
+version="$version${commit:++$commit}"
 
 # sdkconfig is regenerated so that sdkconfig.defaults stays the only source of settings.
 # \$ is expanded by the shell that starts Docker.

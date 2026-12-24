@@ -27,3 +27,4 @@ bool settings_service_format_sd();
 // Save the choice and restart the board. A failed save sets save_error instead.
 void settings_service_set_language(ui_lang_t lang);
 void settings_service_set_region(uint8_t id);
+void settings_service_set_dark_theme(bool dark);

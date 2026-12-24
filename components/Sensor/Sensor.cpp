@@ -21,7 +21,7 @@ bool Sensor::run() {
     auto *imu=box(root_,56,176,248,112);
     label(imu,tr(TXT_SENSOR_MOTION),14,8,220,&ui_font_12,MUTED);
     label(imu,tr(TXT_SENSOR_ACCEL),14,30,110,&ui_font_14,BLUE);
-    label(imu,tr(TXT_SENSOR_GYRO),130,30,110,&ui_font_14,0xd07a25);
+    label(imu,tr(TXT_SENSOR_GYRO),130,30,110,&ui_font_14,ThemeColor{0xd07a25,0xf0a050});
     for(int i=0;i<6;++i) values_[i]=label(imu,"--",14+(i/3)*116,52+(i%3)*18,110,&ui_font_14);
     status_=label(root_,tr(TXT_SENSOR_READING),90,306,180,&ui_font_12,MUTED);
     lv_label_set_long_mode(status_,LV_LABEL_LONG_DOT);

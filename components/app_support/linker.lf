@@ -1,0 +1,10 @@
+# The JPEG decoder keeps 19 KB of code in internal RAM. It runs from the cache here,
+# so that Tailscale has room for its tasks.
+[scheme:iram_in_flash]
+entries:
+    iram -> flash_text
+
+[mapping:jpeg_decoder]
+archive: libesp_new_jpeg.a
+entries:
+    * (iram_in_flash)

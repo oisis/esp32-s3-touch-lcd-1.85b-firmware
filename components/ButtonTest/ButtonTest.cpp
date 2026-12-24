@@ -11,7 +11,8 @@
 LV_IMAGE_DECLARE(img_app_button_test);
 
 namespace {
-constexpr uint32_t GREEN = 0x188563, ERROR = 0xc64f55;
+constexpr ThemeColor GREEN{0x188563, 0x45c295}, ERROR{0xc64f55, 0xf0767c};
+constexpr ThemeColor BORDER{0xe4eaf2, 0x33405a}, BADGE{0xf0f3f8, 0x2a354b}, BADGE_ON{0xe1f4ec, 0x1b4a3a};
 constexpr unsigned SAMPLE_MS = 20, STABLE_SAMPLES = 3, MAX_COUNT = 9999;
 
 // Same release -> press -> release test as the 2.16 Button Test.
@@ -62,10 +63,10 @@ ButtonTest::Card ButtonTest::createCard(const char *name, const char *signal, in
     Card card;
     card.panel = box(root_, 56, y, 248, 110);
     lv_obj_set_style_border_width(card.panel, 1, 0);
-    lv_obj_set_style_border_color(card.panel, lv_color_hex(0xe4eaf2), 0);
+    lv_obj_set_style_border_color(card.panel, lv_color_hex(BORDER), 0);
     label(card.panel, name, 16, 15, 112, &ui_font_20);
     label(card.panel, signal, 16, 46, 220, &ui_font_12, MUTED);
-    card.badge = box(card.panel, 144, 14, 88, 28, 0xf0f3f8, 8);
+    card.badge = box(card.panel, 144, 14, 88, 28, BADGE, 8);
     card.state = label(card.badge, tr(TXT_WAITING), 0, 0, 88, &ui_font_12, MUTED);
     lv_obj_set_style_text_align(card.state, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_center(card.state);
@@ -89,7 +90,7 @@ bool ButtonTest::run()
     lv_obj_set_pos(progress_, 80, 284);
     lv_obj_set_size(progress_, 200, 5);
     lv_bar_set_range(progress_, 0, 1);
-    lv_obj_set_style_bg_color(progress_, lv_color_hex(0xe1e7f0), 0);
+    lv_obj_set_style_bg_color(progress_, lv_color_hex(TRACK), 0);
     lv_obj_set_style_bg_color(progress_, lv_color_hex(GREEN), LV_PART_INDICATOR);
     char again[32];
     std::snprintf(again, sizeof(again), "%s  %s", LV_SYMBOL_REFRESH, tr(TXT_BUTTON_AGAIN));
@@ -154,9 +155,9 @@ void ButtonTest::refresh()
         const bool pressed = reading.state == 1;
         text(card.state, tr(reading.state < 0 ? TXT_BUTTON_NO_INPUT :
                             pressed ? TXT_BUTTON_PRESSED : TXT_BUTTON_RELEASED));
-        lv_obj_set_style_bg_color(card.badge, lv_color_hex(pressed ? 0xe1f4ec : 0xf0f3f8), 0);
+        lv_obj_set_style_bg_color(card.badge, lv_color_hex(pressed ? BADGE_ON : BADGE), 0);
         lv_obj_set_style_text_color(card.state, lv_color_hex(reading.state < 0 ? ERROR : pressed ? GREEN : MUTED), 0);
-        lv_obj_set_style_border_color(card.panel, lv_color_hex(pressed ? GREEN : 0xe4eaf2), 0);
+        lv_obj_set_style_border_color(card.panel, lv_color_hex(pressed ? GREEN : BORDER), 0);
         char count[32];
         std::snprintf(count, sizeof(count), tr(TXT_BUTTON_COUNT), static_cast<unsigned long>(reading.count));
         text(card.count, count);

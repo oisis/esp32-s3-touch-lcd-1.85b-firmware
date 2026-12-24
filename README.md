@@ -4,7 +4,7 @@ Turn the small round Waveshare board into a watch, a weather station, a music pl
 remote for your phone, with a few games. You set everything up on its touch screen: no app,
 no account and no programming.
 
-| <img src="docs/images/watch.png" width="180" alt="Watch"><br>Watch | <img src="docs/images/weather.png" width="180" alt="Weather"><br>Weather | <img src="docs/images/desktop.png" width="180" alt="Desktop"><br>Desktop | <img src="docs/images/standby.gif" width="180" alt="Eyes that close before standby"><br>Standby |
+| <img src="docs/images/watch.png" width="180" alt="Watch"><br>Watch | <img src="docs/images/weather.png" width="180" alt="Weather"><br>Weather | <img src="docs/images/desktop.png" width="180" alt="Desktop"><br>Desktop | <img src="docs/images/standby.gif" width="180" alt="Eyes that blink and close"><br>Standby |
 | :---: | :---: | :---: | :---: |
 
 **[Download the latest release](https://github.com/oisis/esp32-s3-touch-lcd-1.85b-firmware/releases/latest)**
@@ -33,13 +33,19 @@ round 360 × 360 screen. The 1.85 and 1.85C are different boards.
 
 ### New in version 1.2.0
 
-These have been built and tested on a computer, but not on a board yet. If something does not
-work, [version 1.1.0](https://github.com/oisis/esp32-s3-touch-lcd-1.85b-firmware/releases/tag/v1.1.0)
+On a board we checked that it starts, that the apps open, the menus and standby. The buttons,
+dictation and the Tailscale login were only tested on a computer. If something does not work,
+[version 1.1.0](https://github.com/oisis/esp32-s3-touch-lcd-1.85b-firmware/releases/tag/v1.1.0)
 is still there.
 
-- **[Standby with a face](docs/standby.md)**: a pair of eyes closes before the screen goes dark and
-  opens when you move the board. The processor sleeps in standby and Wi-Fi switches off when no
-  network answers, to save the battery.
+- **[Standby with a face](docs/standby.md)**: after 15 seconds without use a pair of eyes opens and
+  blinks. It closes before the screen goes dark and opens again when you move the board.
+- **[Longer on battery](docs/battery.md)**: the processor sleeps in standby and Wi-Fi switches off
+  when no network answers.
+- **Menus that turn like a drum**: Settings, the app groups and the other lists have larger text,
+  and every app in a group shows its icon.
+- **[Light or dark theme](docs/themes.md)**: choose it in Settings, Theme.
+- **Settings in one list**: brightness and volume have their own pages with a large slider.
 - **[BOOT button](docs/standby.md)**: a short press for standby, a double press for dictation,
   5 seconds to switch off.
 - **[Dictation](docs/dictation.md)**: records a command for a local AI that will come later.
@@ -51,11 +57,10 @@ is still there.
 | <img src="docs/images/multimedia.png" width="180" alt="Multimedia"><br>Multimedia | <img src="docs/images/photos.png" width="180" alt="Photos"><br>Photos | <img src="docs/images/music.png" width="180" alt="Music"><br>Music | <img src="docs/images/video.png" width="180" alt="Video"><br>Video |
 | :---: | :---: | :---: | :---: |
 | <img src="docs/images/remote.png" width="180" alt="Remote"><br>Remote | <img src="docs/images/2048.png" width="180" alt="2048"><br>2048 | <img src="docs/images/gravity.png" width="180" alt="Gravity"><br>Gravity | <img src="docs/images/lucky-wheel.png" width="180" alt="Lucky Wheel"><br>Lucky Wheel |
-| <img src="docs/images/settings.png" width="180" alt="Settings"><br>Settings | <img src="docs/images/wallpaper.png" width="180" alt="Wallpaper"><br>Wallpaper | <img src="docs/images/dictation.png" width="180" alt="Dictation"><br>Dictation | <img src="docs/images/tailscale.png" width="180" alt="Tailscale"><br>Tailscale |
+| <img src="docs/images/settings.png" width="180" alt="Settings"><br>Settings | <img src="docs/images/settings-dark.png" width="180" alt="Settings in the dark theme"><br>Dark theme | <img src="docs/images/dictation.png" width="180" alt="Dictation"><br>Dictation | <img src="docs/images/tailscale.png" width="180" alt="Tailscale"><br>Tailscale |
 
-The pictures show sample data. Standby, Settings, Dictation and Tailscale were drawn on a
-computer by the firmware's own screen code; the others come from the board. The black ring was
-added.
+The pictures show sample data. Standby, Dictation and Tailscale were drawn on a computer by the
+firmware's own screen code; the others come from the board. The black ring was added.
 
 ## Install
 
@@ -63,8 +68,8 @@ You need the board, a USB data cable and a computer. The
 [installation guide](docs/install.md) shows two ways: in the browser, or with a command-line
 tool that also saves a backup of what is on the board now.
 
-You install it at your own risk. Versions up to 1.1.0 have been tested on one board, with the
-supplied 500 mAh battery.
+You install it at your own risk. It has been tested on one board, with the supplied
+500 mAh battery.
 
 ## Documentation
 
@@ -72,7 +77,7 @@ supplied 500 mAh battery.
 | --- | --- | --- |
 | [Install, update, go back](docs/install.md) | [Watch](docs/watch.md), [Weather](docs/weather.md), [Games](docs/games.md) | [Tailscale](docs/tailscale.md) |
 | [Wi-Fi](docs/wifi.md) | [Photos, music, video](docs/multimedia.md), [Remote](docs/remote.md) | [Diagnostics](docs/diagnostics.md) |
-| [Language, time zone, clock](docs/language-and-time.md) | [Wallpaper](docs/wallpaper.md), [microSD card](docs/sd-card.md) | [Privacy and security](docs/privacy.md) |
+| [Language, time zone, clock](docs/language-and-time.md) | [Theme](docs/themes.md), [Wallpaper](docs/wallpaper.md), [microSD card](docs/sd-card.md) | [Privacy and security](docs/privacy.md) |
 | [Standby, BOOT and PWR](docs/standby.md) | [Dictation](docs/dictation.md), [Battery](docs/battery.md) | [Build from source](docs/building.md) |
 
 Found a mistake, or a clumsy translation? Please open an

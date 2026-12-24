@@ -7,6 +7,7 @@
 #include "DrawingBoard.hpp"
 #include "ui_fonts.h"
 #include "ui_text.h"
+#include "ui_theme.h"
 #include "bsp/esp-bsp.h"
 #include "esp_heap_caps.h"
 #include "src/misc/cache/instance/lv_image_cache.h"
@@ -15,6 +16,7 @@
 LV_IMAGE_DECLARE(image_draw);
 namespace {
 constexpr int WIDTH = BSP_LCD_H_RES, HEIGHT = BSP_LCD_V_RES, BRUSH = 10;
+constexpr ThemeColor PAPER{0xffffff, 0x0b0f19};
 esp_brookesia::systems::phone::App::Config fullscreen_config()
 {
     auto config = esp_brookesia::systems::phone::App::Config::SIMPLE_CONSTRUCTOR(&image_draw, false, false);
@@ -52,7 +54,7 @@ bool DrawingBoard::run()
     root_ = lv_obj_create(lv_screen_active());
     lv_obj_remove_style_all(root_);
     lv_obj_set_pos(root_, area.x1, area.y1); lv_obj_set_size(root_, WIDTH, HEIGHT);
-    lv_obj_set_style_bg_color(root_, lv_color_white(), 0);
+    lv_obj_set_style_bg_color(root_, lv_color_hex(PAPER), 0);
     lv_obj_set_style_bg_opa(root_, LV_OPA_COVER, 0);
     lv_obj_remove_flag(root_, LV_OBJ_FLAG_SCROLLABLE);
     canvas_ = lv_canvas_create(root_);
@@ -71,29 +73,29 @@ bool DrawingBoard::run()
     lv_obj_set_pos(back_button, 76, 40);
     lv_obj_set_size(back_button, 36, 36);
     lv_obj_set_style_radius(back_button, 12, 0);
-    lv_obj_set_style_bg_color(back_button, lv_color_hex(0xf3f6fb), 0);
+    lv_obj_set_style_bg_color(back_button, lv_color_hex(ui_theme::BACKGROUND), 0);
     lv_obj_set_style_bg_opa(back_button, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(back_button, lv_color_hex(0xdbe7ff), LV_STATE_PRESSED);
-    lv_obj_set_style_border_color(back_button, lv_color_hex(0xd5deeb), 0);
+    lv_obj_set_style_bg_color(back_button, lv_color_hex(ui_theme::PANEL_PRESSED), LV_STATE_PRESSED);
+    lv_obj_set_style_border_color(back_button, lv_color_hex(ui_theme::TRACK), 0);
     lv_obj_set_style_border_width(back_button, 1, 0);
     lv_obj_remove_flag(back_button, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_CHAIN | LV_OBJ_FLAG_GESTURE_BUBBLE);
     lv_obj_add_event_cb(back_button, back_event, LV_EVENT_CLICKED, this);
     auto *arrow = lv_label_create(back_button);
     lv_label_set_text(arrow, LV_SYMBOL_LEFT);
     lv_obj_set_style_text_font(arrow, &ui_font_20, 0);
-    lv_obj_set_style_text_color(arrow, lv_color_hex(0x376df6), 0);
+    lv_obj_set_style_text_color(arrow, lv_color_hex(ui_theme::ACCENT), 0);
     lv_obj_remove_flag(arrow, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_center(arrow);
 
     auto *clear_button = lv_button_create(root_);
     lv_obj_set_pos(clear_button, 248, 40); lv_obj_set_size(clear_button, 36, 36);
-    lv_obj_set_style_bg_color(clear_button, lv_color_hex(0xf3f6fb), 0);
+    lv_obj_set_style_bg_color(clear_button, lv_color_hex(ui_theme::BACKGROUND), 0);
     lv_obj_set_style_radius(clear_button, 8, 0);
     lv_obj_set_user_data(clear_button, reinterpret_cast<void *>(1));
     lv_obj_add_event_cb(clear_button, back_event, LV_EVENT_CLICKED, this);
     auto *clear_icon=lv_label_create(clear_button);
     lv_label_set_text(clear_icon, LV_SYMBOL_TRASH);
-    lv_obj_set_style_text_color(clear_icon,lv_color_hex(0x376df6),0);
+    lv_obj_set_style_text_color(clear_icon,lv_color_hex(ui_theme::ACCENT),0);
     lv_obj_center(clear_icon);
 
     return true;
@@ -103,7 +105,7 @@ void DrawingBoard::clear()
 {
     stroke_ = false;
     if (!canvas_) return;
-    lv_canvas_fill_bg(canvas_, lv_color_white(), LV_OPA_COVER);
+    lv_canvas_fill_bg(canvas_, lv_color_hex(PAPER), LV_OPA_COVER);
     lv_image_cache_drop(&draw_buffer_);
 }
 

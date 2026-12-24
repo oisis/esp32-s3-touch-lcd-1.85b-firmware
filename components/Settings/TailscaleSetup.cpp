@@ -9,7 +9,6 @@ using namespace settings_ui;
 namespace {
 enum Action { SWITCH = 1, ASK_LOGOUT, LOGOUT, KEEP };
 constexpr int QR_SIZE = 186, BUTTON_H = 44;
-constexpr uint32_t DANGER = 0xc8372d;
 
 ui_text_id_t state_text(tailscale_state_t state)
 {
@@ -40,15 +39,6 @@ void one_line(lv_obj_t *obj, const lv_font_t *font)
 {
     lv_obj_set_height(obj, lv_font_get_line_height(font));
     lv_label_set_long_mode(obj, LV_LABEL_LONG_DOT);
-}
-
-void value_row(lv_obj_t *list, const char *name, const char *value)
-{
-    auto *row = box(list, 0, 0, CONTENT_W, 44);
-    label(row, name, 12, 14, 70, &ui_font_14, MUTED);
-    auto *text = label(row, value, 86, 14, 150, &ui_font_14);
-    lv_obj_set_style_text_align(text, LV_TEXT_ALIGN_RIGHT, 0);
-    one_line(text, &ui_font_14);
 }
 }
 
@@ -106,10 +96,10 @@ void TailscaleSetup::build_page()
     lv_obj_set_style_pad_row(list, 6, 0);
     if (shown_.state == TAILSCALE_NEEDS_LOGIN) add_login_code(list);
 
-    auto *row = box(list, 0, 0, CONTENT_W, 44);
-    label(row, "Tailscale", 12, 12, 150, &ui_font_16);
+    auto *row = box(list, 0, 0, CONTENT_W, 48);
+    label(row, "Tailscale", 12, 13, 150, &ui_font_20);
     auto *toggle = lv_switch_create(row);
-    lv_obj_set_pos(toggle, 182, 9); lv_obj_set_size(toggle, 52, 26);
+    lv_obj_set_pos(toggle, 182, 11); lv_obj_set_size(toggle, 52, 26);
     lv_obj_set_style_bg_color(toggle, lv_color_hex(ACCENT), static_cast<lv_style_selector_t>(LV_PART_INDICATOR) | LV_STATE_CHECKED);
     lv_obj_remove_flag(toggle, LV_OBJ_FLAG_GESTURE_BUBBLE);
     if (shown_.enabled) lv_obj_add_state(toggle, LV_STATE_CHECKED);
@@ -117,10 +107,10 @@ void TailscaleSetup::build_page()
     lv_obj_add_event_cb(toggle, event, LV_EVENT_VALUE_CHANGED, this);
 
     const ui_text_id_t state = shown_.relay_down ? TXT_TS_NO_RELAY : state_text(shown_.state);
-    centered_label(list, tr(state), &ui_font_14, MUTED);
+    centered_label(list, tr(state), &ui_font_16, MUTED);
     if (shown_.state == TAILSCALE_CONNECTED) add_connection(list);
     if (shown_.state == TAILSCALE_CONNECTED || shown_.state == TAILSCALE_NEEDS_LOGIN)
-        centered_label(list, tr(TXT_TS_EXPIRY_HINT), &ui_font_12, MUTED);
+        centered_label(list, tr(TXT_TS_EXPIRY_HINT), &ui_font_14, MUTED);
     button(list, tr(TXT_TS_LOGOUT), 0, 0, CONTENT_W, BUTTON_H, ASK_LOGOUT, event, this);
 }
 
@@ -133,7 +123,7 @@ void TailscaleSetup::add_login_code(lv_obj_t *list)
     lv_qrcode_set_light_color(code, lv_color_white());
     lv_qrcode_set_quiet_zone(code, true);
     lv_qrcode_set_data(code, shown_.login_url);
-    centered_label(list, tr(TXT_TS_SCAN), &ui_font_12, INK);
+    centered_label(list, tr(TXT_TS_SCAN), &ui_font_14, INK);
 }
 
 void TailscaleSetup::add_connection(lv_obj_t *list)
@@ -142,21 +132,22 @@ void TailscaleSetup::add_connection(lv_obj_t *list)
     value_row(list, tr(TXT_TS_DEVICE), shown_.device_name);
     char count[48];
     std::snprintf(count, sizeof(count), tr(TXT_TS_PEERS), shown_.peer_count);
-    centered_label(list, count, &ui_font_14, INK);
+    centered_label(list, count, &ui_font_16, INK);
     for (int i = 0; i < shown_.peer_count && i < TAILSCALE_PEER_NAMES; ++i) {
         const tailscale_peer_t &peer = shown_.peers[i];
-        auto *name = centered_label(list, peer.name, &ui_font_14, peer.online ? ACCENT : MUTED);
-        one_line(name, &ui_font_14);
+        auto *name = centered_label(list, peer.name, &ui_font_18, peer.online ? ACCENT : MUTED);
+        one_line(name, &ui_font_18);
     }
 }
 
 void TailscaleSetup::build_confirm()
 {
-    auto *question = centered_label(body_, tr(TXT_TS_LOGOUT_ASK), &ui_font_14, INK);
-    lv_obj_set_y(question, 8);
+    const char *text = tr(TXT_TS_LOGOUT_ASK);
+    auto *question = centered_label(body_, text, ui_font_fitting(text, CONTENT_W, 4), INK);
+    lv_obj_set_y(question, 6);
     auto *logout = button(body_, tr(TXT_TS_LOGOUT), 0, 102, CONTENT_W, BUTTON_H, LOGOUT, event, this, true);
     lv_obj_set_style_bg_color(logout, lv_color_hex(DANGER), 0);
-    lv_obj_set_style_bg_color(logout, lv_color_hex(0x9f2820), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_color(logout, lv_color_hex(DANGER_PRESSED), LV_STATE_PRESSED);
     button(body_, tr(TXT_CANCEL), 0, 152, CONTENT_W, BUTTON_H, KEEP, event, this);
 }
 

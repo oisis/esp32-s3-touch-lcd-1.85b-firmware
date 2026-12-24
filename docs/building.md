@@ -12,8 +12,10 @@ scripts/build.sh
 The results are `dist/firmware.bin` for address `0x0` and `dist/app.bin` for
 address `0x20000`. Set `BUILD_HOST` to an SSH host name to build on another
 computer. The script then copies the source to `~/workspace/ws185b-firmware` there
-(`BUILD_DIR` changes the folder) and deletes everything else in it. With ESP-IDF v5.5.4 installed, `idf.py set-target esp32s3` and
-`idf.py build` work too.
+(`BUILD_DIR` changes the folder) and deletes everything else in it. With ESP-IDF v5.5.4
+installed, `idf.py set-target esp32s3` and `idf.py build` work too.
+
+The version that Settings shows is in `version.txt`.
 
 ## Tests without a board
 

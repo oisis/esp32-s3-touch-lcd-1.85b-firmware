@@ -14,14 +14,17 @@
 #include "tinyusb_msc.h"
 #include "ui_fonts.h"
 #include "ui_text.h"
+#include "ui_theme.h"
 #include <stdatomic.h>
 
-/* The light style of Settings. */
-#define BACKGROUND 0xf3f6fb
-#define INK 0x1d2b42
-#define ACCENT 0x376df6
-#define ACCENT_PRESSED 0x2555d5
-#define SECONDARY_PRESSED 0xe4ebf7
+/* The style of Settings. */
+#define THEMED(light, dark) (ui_theme_dark() ? (dark) : (light))
+#define BACKGROUND THEMED(0xf3f6fb, 0x0f1524)
+#define PANEL THEMED(0xffffff, 0x1d2638)
+#define INK THEMED(0x1d2b42, 0xe8edf7)
+#define ACCENT THEMED(0x376df6, 0x5585ff)
+#define ACCENT_PRESSED THEMED(0x2555d5, 0x3f6ae0)
+#define SECONDARY_PRESSED THEMED(0xe4ebf7, 0x2c3850)
 
 #define REQUEST_MAGIC 0x55534444u
 
@@ -43,6 +46,7 @@ static lv_obj_t *s_offer;
 void usb_disk_enter(void)
 {
     s_request = REQUEST_MAGIC;
+    ESP_LOGI(TAG, "Restarting as a USB disk");
     esp_restart();
 }
 
@@ -80,10 +84,10 @@ static lv_obj_t *label(lv_obj_t *parent, const char *text, int width, const lv_f
 
 static lv_obj_t *button(lv_obj_t *parent, const char *text, int width, bool primary, lv_event_cb_t callback)
 {
-    lv_obj_t *obj = box(parent, width, 48, primary ? ACCENT : 0xffffff);
+    lv_obj_t *obj = box(parent, width, 48, primary ? ACCENT : PANEL);
     lv_obj_set_style_bg_color(obj, lv_color_hex(primary ? ACCENT_PRESSED : SECONDARY_PRESSED), LV_STATE_PRESSED);
     lv_obj_add_event_cb(obj, callback, LV_EVENT_CLICKED, NULL);
-    lv_obj_center(label(obj, text, width, &ui_font_16, primary ? 0xffffff : INK));
+    lv_obj_center(label(obj, text, width, ui_font_fitting(text, width - 12, 1), primary ? 0xffffff : INK));
     return obj;
 }
 

@@ -2,7 +2,8 @@
 
 [Back to the README](../README.md)
 
-> New in version 1.2.0. It has not been tested on a board yet.
+> New in version 1.2.0. On a board we checked that the client starts and has enough
+> memory. The login and the connection have not been tested on a board yet.
 
 <img src="images/tailscale-login.png" width="180" alt="Login with a QR code"> <img src="images/tailscale.png" width="180" alt="Connected">
 
@@ -12,8 +13,8 @@ The board can join your network as one of them. It is off until you switch it on
 For now the board only joins: it shows its address and your other devices, and answers a ping if
 your access rules allow it. No app uses the network yet, and the board offers no service in it.
 
-It may refuse to start, because it needs about 68 KB of free internal memory. In that case
-the screen says so.
+It needs about 68 KB of free internal memory. While an app such as Remote takes too much of it,
+Tailscale does not start and the screen says so.
 
 ## Log in
 

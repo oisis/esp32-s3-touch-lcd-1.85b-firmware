@@ -21,8 +21,9 @@ LV_IMAGE_DECLARE(img_app_watch);
 namespace {
 constexpr int SIZE=360,CENTER=180;
 // Match the ivory dial, charcoal hands and red seconds of the launcher icon.
-constexpr uint32_t FACE=0xf4f0e7,INK=0x26313c,RED=0xce4854;
-constexpr uint32_t RIM=0x858b91,BEZEL=0xd7d1c5,MUTED=0x7d827c;
+constexpr ThemeColor FACE{0xf4f0e7,0x12171d},INK{0x26313c,0xe9edf0},RED{0xce4854,0xe85c68};
+constexpr ThemeColor RIM{0x858b91,0x5d666f},BEZEL{0xd7d1c5,0x2a323a},MUTED{0x7d827c,0x9aa19b};
+constexpr ThemeColor HOUR_MARK{0x333b45,0xd5dbe0},MARK{0x92948f,0x6d757c};
 constexpr double PI=3.14159265358979323846;
 
 esp_brookesia::systems::phone::App::Config fullscreen_config()
@@ -144,7 +145,7 @@ void Watch::draw_dial(lv_event_t *event)
         line.p1=polar(cx,cy,index*30.0,major?132:143);
         line.p2=polar(cx,cy,index*30.0,160);
         line.width=major?5:3;
-        line.color=lv_color_hex(major?0x333b45:0x92948f);
+        line.color=lv_color_hex(major?HOUR_MARK:MARK);
         line.round_start=1; line.round_end=1;
         lv_draw_line(layer,&line);
     }

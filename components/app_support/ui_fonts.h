@@ -17,6 +17,11 @@ LV_FONT_DECLARE(ui_font_22)
 LV_FONT_DECLARE(ui_font_24)
 LV_FONT_DECLARE(ui_font_cjk_16)
 
+/* The largest font from 20 down to 12 px that shows the text whole, without breaking a word. */
+const lv_font_t *ui_font_fitting(const char *text, int32_t width, int lines);
+/* ui_font_20 for names that may hold Chinese characters; those are 16 px. LVGL task only. */
+const lv_font_t *ui_font_names(void);
+
 #ifdef __cplusplus
 }
 #endif

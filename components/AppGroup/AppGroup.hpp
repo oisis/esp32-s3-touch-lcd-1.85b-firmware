@@ -9,7 +9,7 @@ public:
     // Both arguments must outlive the group.
     AppGroup(const char *name, const lv_image_dsc_t *icon);
     ~AppGroup() override { close(); }
-    // Takes an installed app; the tiles follow the order of the calls.
+    // Takes an installed app; the list follows the order of the calls.
     void add(systems::phone::App *app);
 protected:
     bool init() override;
@@ -18,9 +18,8 @@ protected:
     bool close() override;
     bool deinit() override;
 private:
-    static constexpr unsigned MAX_APPS = 6, ROW = 3;
-    struct Tile { int x, y, w, h, icon; const lv_font_t *font; };
-    void createTile(systems::phone::App *app, const Tile &size);
+    static constexpr unsigned MAX_APPS = 6;
+    void createRow(lv_obj_t *list, unsigned index);
     void start(int id);
     bool contains(int id) const;
     static void event(lv_event_t *);
@@ -28,6 +27,7 @@ private:
     systems::phone::Phone *phone_ = nullptr;
     systems::phone::App *apps_[MAX_APPS] = {};
     unsigned app_count_ = 0;
+    unsigned middle_ = 1; // the first time with a neighbour on both sides
     lv_obj_t *root_ = nullptr;
 };
 }
