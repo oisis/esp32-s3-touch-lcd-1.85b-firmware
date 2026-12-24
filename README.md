@@ -31,10 +31,11 @@ round 360 × 360 screen. The 1.85 and 1.85C are different boards.
   touch, microphones and motion sensor.
 - **[Private](docs/privacy.md)**: no voice service, no telemetry, no hidden access point.
 
-### New, in the next release
+### New in version 1.2.0
 
-These are in the source code but not in the download yet, and they still wait for a test on
-the board.
+These have been built and tested on a computer, but not on a board yet. If something does not
+work, [version 1.1.0](https://github.com/oisis/esp32-s3-touch-lcd-1.85b-firmware/releases/tag/v1.1.0)
+is still there.
 
 - **[Standby with a face](docs/standby.md)**: a pair of eyes closes before the screen goes dark and
   opens when you move the board. The processor sleeps in standby and Wi-Fi switches off when no
@@ -62,8 +63,8 @@ You need the board, a USB data cable and a computer. The
 [installation guide](docs/install.md) shows two ways: in the browser, or with a command-line
 tool that also saves a backup of what is on the board now.
 
-You install it at your own risk. It has been tested on one board, with the supplied 500 mAh
-battery.
+You install it at your own risk. Versions up to 1.1.0 have been tested on one board, with the
+supplied 500 mAh battery.
 
 ## Documentation
 
